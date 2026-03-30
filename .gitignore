@@ -1,0 +1,20 @@
+# Debian packaging build artifacts
+debian/.debhelper/
+debian/uki-tools/
+debian/debhelper-build-stamp
+debian/files
+
+# Local package build outputs
+*.deb
+*.buildinfo
+*.changes
+*.build
+*.dsc
+*.tar.xz
+*.tar.gz
+
+# Common editor/temporary files
+*~
+*.swp
+*.swo
+.DS_Store

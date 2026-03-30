@@ -1,0 +1,4 @@
+usr/sbin
+etc/kernel/postinst.d
+etc/initramfs/post-update.d
+usr/share/doc/uki-tools

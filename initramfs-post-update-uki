@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+version=${1:-}
+initrd_path=${2:-}
+refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
+
+[ -x "$refresh_bin" ] || exit 0
+
+kernel=""
+if [ -n "$version" ] && [ -f "/boot/vmlinuz-$version" ]; then
+	kernel="/boot/vmlinuz-$version"
+fi
+
+if [ -n "$initrd_path" ] && [ -f "$initrd_path" ]; then
+	"$refresh_bin" "$version" "$kernel" "$initrd_path"
+else
+	"$refresh_bin" "$version"
+fi

@@ -1,0 +1,6 @@
+mkuki.sh usr/sbin/
+mok-manage.sh usr/sbin/
+uki-refresh.sh usr/sbin/
+kernel-postinst-uki etc/kernel/postinst.d/zz-uki-tools
+initramfs-post-update-uki etc/initramfs/post-update.d/zz-uki-tools
+README.md usr/share/doc/uki-tools/

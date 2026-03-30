@@ -1,0 +1,14 @@
+Source: uki-tools
+Section: admin
+Priority: optional
+Maintainer: JT <jtmoree@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: uki-tools
+Architecture: all
+Depends: ${misc:Depends}, efibootmgr, initramfs-tools, mokutil, openssl, sbsigntool, systemd-ukify, util-linux
+Description: Unified kernel image build and MOK management tools
+ Provides tools and update hooks to build and sign unified kernel images
+ (UKI) and manage Secure Boot Machine Owner Key (MOK) material.
