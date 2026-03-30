@@ -38,6 +38,13 @@ if [ -z "$kernel" ] || [ -z "$initrd" ]; then
 	exit 1
 fi
 
+# Resolve bare names to /boot/<name> when not given as paths.
+[ -e "$kernel" ] || kernel="/boot/$kernel"
+[ -e "$initrd" ] || initrd="/boot/$initrd"
+
+[ -f "$kernel" ] || { echo "error: kernel not found: $kernel" >&2; exit 1; }
+[ -f "$initrd" ] || { echo "error: initrd not found: $initrd" >&2; exit 1; }
+
 sign_key=""
 sign_cert=""
 sign_cert_pem=""
@@ -47,8 +54,8 @@ using_default_paths=0
 # This shows the partition (e.g., /dev/nvme0n1p1).
 DF_OUT=$(df --output=source /boot/efi | tail -1)
 
-# This extracts the parent disk (removes the partition number/suffix)
-DISK=$(lsblk -no PKNAME "$DF_OUT")
+# lsblk returns a bare name (e.g. nvme0n1); prepend /dev/ for efibootmgr.
+DISK=/dev/$(lsblk -no PKNAME "$DF_OUT")
 
 # This extracts the specific partition number
 PART=$(lsblk -no PARTN "$DF_OUT")
