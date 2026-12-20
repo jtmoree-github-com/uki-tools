@@ -12,7 +12,7 @@ UKI_ALLOW_EMERGENCY_SHELL=0
 # Override build/install utility paths when needed.
 # UKI_BUILD_BIN=/usr/sbin/uki-build.sh
 # UKI_INSTALL_BIN=/usr/sbin/uki-install.sh
-# UKI_EFI_DIR=/boot/efi/EFI/Linux
+# UKI_EFI_DIR=/boot/efi/EFI
 # UKI_KERNEL_BOOT_DIR=/boot
 
 ## UEFI install model:

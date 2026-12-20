@@ -108,7 +108,7 @@ UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
 UKI_INSTALL_MODEL=single      # single | dual | rolling
-UKI_EFI_DIR=/boot/efi/EFI/Linux
+UKI_EFI_DIR=/boot/efi/EFI
 UKI_SINGLE_LABEL="UKI Direct" # single mode; empty/unset uses default
 UKI_ROLLING_LABEL_PREFIX="UKI Direct"
 UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
@@ -167,9 +167,9 @@ before adding the selected hardened values.
 
 Outputs:
 
-- Unsigned UKI: `$UKI_EFI_DIR/linux-unsigned.efi` (default `/boot/efi/EFI/Linux/linux-unsigned.efi`)
-- Signed UKI: `$UKI_EFI_DIR/linux-signed.efi` (default `/boot/efi/EFI/Linux/linux-signed.efi`)
-- Previous signed UKI (rotated): `$UKI_EFI_DIR/linux-signed-old.efi` (default `/boot/efi/EFI/Linux/linux-signed-old.efi`)
+- Unsigned UKI: `$UKI_EFI_DIR/linux-unsigned.efi` (default `/boot/efi/EFI/linux-unsigned.efi`)
+- Signed UKI: `$UKI_EFI_DIR/linux-signed.efi` (default `/boot/efi/EFI/linux-signed.efi`)
+- Previous signed UKI (rotated): `$UKI_EFI_DIR/linux-signed-old.efi` (default `/boot/efi/EFI/linux-signed-old.efi`)
 
 ## 5) Automatic refresh on updates
 

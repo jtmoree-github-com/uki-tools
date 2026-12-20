@@ -64,7 +64,7 @@ if [ "$key_dir_override_set" -eq 1 ]; then
 	MOK_KEY_DIR=$key_dir_override
 fi
 
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/Linux}
+efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
 img=${UKI_UNSIGNED_IMAGE:-$efi_dir/linux-unsigned.efi}
 simg=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 simgold=${UKI_SIGNED_OLD_IMAGE:-$efi_dir/linux-signed-old.efi}

@@ -59,7 +59,7 @@ dual_current_loader=${UKI_DUAL_CURRENT_LOADER:-\\vmlinuz}
 dual_old_loader=${UKI_DUAL_OLD_LOADER:-\\vmlinuz.old}
 rolling_label_prefix=${UKI_ROLLING_LABEL_PREFIX:-$boot_label}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/Linux}
+efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 single_label=${UKI_SINGLE_LABEL:-$boot_label}
 
