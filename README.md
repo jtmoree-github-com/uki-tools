@@ -35,13 +35,14 @@ Installed hook targets:
 
 ## Default key material paths
 
-- Key directory: `/root/secureboot/keys`
-- Private key: `/root/secureboot/keys/MOK.key`
-- Certificate (DER, for MOK enrollment): `/root/secureboot/keys/MOK.crt`
-- Certificate (PEM, for signing): `/root/secureboot/keys/MOK.pem`
+- Key directory: `/root/secureboot-keys`
+- Private key: `/root/secureboot-keys/MOK.key`
+- Certificate (DER, for MOK enrollment): `/root/secureboot-keys/MOK.crt`
+- Certificate (PEM, for signing): `/root/secureboot-keys/MOK.pem`
 
-`uki-build.sh` uses these as defaults, but you can override key and certificate
-paths in `/etc/default/uki-tools`, by setting `MOK_KEY_PATH` and
+`uki-build.sh`, `uki-refresh.sh`, and `mok-manage.sh` use these as defaults,
+but you can override key and certificate paths in `/etc/default/uki-tools`,
+by setting `MOK_KEY_PATH` and
 `MOK_CERT_PATH` in the environment, or by passing explicit `key cert`
 arguments.
 
@@ -56,7 +57,7 @@ Generate once:
 Optional custom paths:
 
 ```bash
-./mok-manage.sh generate /root/secureboot/keys/MOK.key /root/secureboot/keys/MOK.crt /root/secureboot/keys/MOK.pem
+./mok-manage.sh generate /root/secureboot-keys/MOK.key /root/secureboot-keys/MOK.crt /root/secureboot-keys/MOK.pem
 ```
 
 ## 2) Enroll certificate into MOK
@@ -92,7 +93,7 @@ Using explicit kernel and initrd paths:
 Using explicit key/cert paths:
 
 ```bash
-./uki-build.sh <kernel> <initrd> /root/secureboot/keys/MOK.key /root/secureboot/keys/MOK.crt
+./uki-build.sh <kernel> <initrd> /root/secureboot-keys/MOK.key /root/secureboot-keys/MOK.crt
 ```
 
 `uki-build.sh` accepts either positional kernel/initrd arguments or
@@ -117,8 +118,9 @@ UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
 Model behavior:
 
 - `single`: one persistent EFI entry for `linux-signed.efi`
-- `dual`: creates EFI entries for `vmlinuz` and `vmlinuz.old` when those
-  files exist in `/boot`
+- `dual`: always rebuilds the `vmlinuz` UKI target; rebuilds the
+  `vmlinuz.old` UKI target only when the old UKI file does not exist,
+  then creates missing EFI entries
 - `rolling`: creates a timestamped UKI copy and EFI entry per run
   (`linux-signed-YYYYmmdd-HHMMSS.efi`)
 
@@ -133,8 +135,10 @@ deleted and their corresponding UKI files are removed.
 
 Dual-mode paths and labels are also configurable with:
 `UKI_KERNEL_BOOT_DIR`, `UKI_DUAL_CURRENT_FILE`, `UKI_DUAL_OLD_FILE`,
-`UKI_DUAL_CURRENT_LABEL`, `UKI_DUAL_OLD_LABEL`,
-`UKI_DUAL_CURRENT_LOADER`, and `UKI_DUAL_OLD_LOADER`.
+`UKI_DUAL_CURRENT_INITRD_FILE`, `UKI_DUAL_OLD_INITRD_FILE`,
+`UKI_DUAL_CURRENT_LABEL`, and `UKI_DUAL_OLD_LABEL`.
+In dual mode, UKI artifacts are built under `UKI_EFI_DIR` using the dual file
+names, and EFI loader paths are derived from those file names.
 
 Hardened command-line defaults:
 
@@ -169,7 +173,6 @@ Outputs:
 
 - Unsigned UKI: `$UKI_EFI_DIR/linux-unsigned.efi` (default `/boot/efi/EFI/linux-unsigned.efi`)
 - Signed UKI: `$UKI_EFI_DIR/linux-signed.efi` (default `/boot/efi/EFI/linux-signed.efi`)
-- Previous signed UKI (rotated): `$UKI_EFI_DIR/linux-signed-old.efi` (default `/boot/efi/EFI/linux-signed-old.efi`)
 
 ## 5) Automatic refresh on updates
 
@@ -190,8 +193,8 @@ Automatic rebuild settings are persisted in
 ```bash
 UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
-MOK_KEY_PATH=/root/secureboot/keys/MOK.key
-MOK_CERT_PATH=/root/secureboot/keys/MOK.crt
+MOK_KEY_PATH=/root/secureboot-keys/MOK.key
+MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 ```
 
 Valid lockdown modes are `none`, `integrity`, and `confidentiality`.
@@ -202,8 +205,8 @@ intentionally required.
 
 - `uki-build.sh` does not generate key/cert.
 - `uki-build.sh` does not import MOK certificates.
-- `uki-build.sh` requires a DER certificate input and verifies the format.
-- `uki-build.sh` signs using the matching PEM sibling file (`.pem`) and regenerates it from DER when missing or invalid.
+- `uki-build.sh` accepts DER or PEM certificate input and verifies the format.
+- `uki-build.sh` signs with PEM; it regenerates missing PEM/DER sibling files as needed.
 - `mok-manage.sh` maintains both DER and PEM certificate files.
 - Hooks skip safely if key/cert are not present yet.
 

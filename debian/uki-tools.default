@@ -6,8 +6,8 @@ UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
 
 # Override signing material paths for systems using non-default locations.
-# MOK_KEY_PATH=/root/secureboot/keys/MOK.key
-# MOK_CERT_PATH=/root/secureboot/keys/MOK.crt
+# MOK_KEY_PATH=/root/secureboot-keys/MOK.key
+# MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 
 # Override build/install utility paths when needed.
 # UKI_BUILD_BIN=/usr/sbin/uki-build.sh
@@ -29,8 +29,8 @@ UKI_ALLOW_EMERGENCY_SHELL=0
 # UKI_DUAL_OLD_LABEL="UKI Kernel Old"
 # UKI_DUAL_CURRENT_FILE=vmlinuz
 # UKI_DUAL_OLD_FILE=vmlinuz.old
-# UKI_DUAL_CURRENT_LOADER=\\vmlinuz
-# UKI_DUAL_OLD_LOADER=\\vmlinuz.old
+# UKI_DUAL_CURRENT_INITRD_FILE=initrd.img
+# UKI_DUAL_OLD_INITRD_FILE=initrd.img.old
 
 ## Rolling model retention. Leave unset to disable cleanup.
 # UKI_ROLLING_LABEL_PREFIX="Linux UKI"

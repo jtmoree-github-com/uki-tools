@@ -7,8 +7,8 @@ set -eu
 #    - Uses /boot/vmlinuz and /boot/initrd.img by default.
 #    - Uses explicit key/cert paths if provided, otherwise defaults to
 #      MOK_KEY_PATH/MOK_CERT_PATH or
-#      /root/secureboot/keys/MOK.key and /root/secureboot/keys/MOK.crt.
-#    - Ensures cert is DER X.509 and derives a PEM sibling for sbsign.
+#      /root/secureboot-keys/MOK.key and /root/secureboot-keys/MOK.crt.
+#    - Accepts DER or PEM X.509 cert input and ensures PEM for sbsign.
 #
 # 2) Build UKI image
 #    - Uses ukify to combine kernel + initrd + current kernel cmdline into
@@ -17,8 +17,7 @@ set -eu
 #      systemd.emergency_shell=0 and lockdown=confidentiality.
 #    - Supports --allow-emergency-shell and --lockdown=none|integrity|confidentiality.
 #
-# 3) Sign and rotate outputs
-#    - Rotates existing signed image to linux-signed-old.efi.
+# 3) Sign output
 #    - Signs unsigned image with sbsign into linux-signed.efi.
 #
 # 4) Produce signed UKI artifact
@@ -67,10 +66,9 @@ fi
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
 img=${UKI_UNSIGNED_IMAGE:-$efi_dir/linux-unsigned.efi}
 simg=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
-simgold=${UKI_SIGNED_OLD_IMAGE:-$efi_dir/linux-signed-old.efi}
 
-default_key=${MOK_KEY_PATH:-/root/secureboot/keys/MOK.key}
-default_cert=${MOK_CERT_PATH:-/root/secureboot/keys/MOK.crt}
+default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
+default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 default_key_dir=${MOK_KEY_DIR:-$(dirname "$default_key")}
 
 usage() {
@@ -197,9 +195,13 @@ fi
 [ -s "$key" ] || { echo "error: key file is empty: $key" >&2; exit 1; }
 [ -s "$cert" ] || { echo "error: cert file is empty: $cert" >&2; exit 1; }
 
-if ! openssl x509 -in "$cert" -inform DER -noout >/dev/null 2>&1; then
-	echo "error: cert must be DER X.509: $cert" >&2
-	echo "hint: pass the DER cert (for example MOK.crt), not a PEM file" >&2
+cert_format=""
+if openssl x509 -in "$cert" -inform DER -noout >/dev/null 2>&1; then
+	cert_format=DER
+elif openssl x509 -in "$cert" -inform PEM -noout >/dev/null 2>&1; then
+	cert_format=PEM
+else
+	echo "error: cert must be valid X.509 (DER or PEM): $cert" >&2
 	exit 1
 fi
 
@@ -213,20 +215,37 @@ if [ "$key" = "$default_key" ]; then
 	chmod 600 "$key"
 fi
 sign_key="$key"
-# sbsign expects PEM cert input, so derive sibling path from DER cert name.
 sign_cert_pem="${cert%.*}.pem"
-if [ ! -s "$sign_cert_pem" ] || ! openssl x509 -in "$sign_cert_pem" -inform PEM -noout >/dev/null 2>&1; then
-	if ! openssl x509 -in "$cert" -inform DER -outform PEM -out "$sign_cert_pem" >/dev/null 2>&1; then
-		echo "error: failed to create PEM cert from DER cert: $cert" >&2
+if [ "$cert_format" = "PEM" ]; then
+	if ! openssl x509 -in "$cert" -inform PEM -outform PEM -out "$sign_cert_pem" >/dev/null 2>&1; then
+		echo "error: failed to normalize PEM cert for signing: $cert" >&2
 		exit 1
 	fi
 	chmod 644 "$sign_cert_pem"
+	sign_cert="$sign_cert_pem"
+	der_sibling="${cert%.*}.crt"
+	if [ ! -s "$der_sibling" ] || ! openssl x509 -in "$der_sibling" -inform DER -noout >/dev/null 2>&1; then
+		openssl x509 -in "$cert" -inform PEM -outform DER -out "$der_sibling" >/dev/null 2>&1 || {
+			echo "error: failed to create DER cert from PEM cert: $cert" >&2
+			exit 1
+		}
+		chmod 644 "$der_sibling"
+	fi
+else
+	# sbsign expects PEM cert input, so derive sibling path from DER cert name.
+	if [ ! -s "$sign_cert_pem" ] || ! openssl x509 -in "$sign_cert_pem" -inform PEM -noout >/dev/null 2>&1; then
+		if ! openssl x509 -in "$cert" -inform DER -outform PEM -out "$sign_cert_pem" >/dev/null 2>&1; then
+			echo "error: failed to create PEM cert from DER cert: $cert" >&2
+			exit 1
+		fi
+		chmod 644 "$sign_cert_pem"
+	fi
+	if ! openssl x509 -in "$sign_cert_pem" -inform PEM -noout >/dev/null 2>&1; then
+		echo "error: PEM cert is invalid after regeneration: $sign_cert_pem" >&2
+		exit 1
+	fi
+	sign_cert="$sign_cert_pem"
 fi
-if ! openssl x509 -in "$sign_cert_pem" -inform PEM -noout >/dev/null 2>&1; then
-	echo "error: PEM cert is invalid after regeneration: $sign_cert_pem" >&2
-	exit 1
-fi
-sign_cert="$sign_cert_pem"
 
 img_dir="$(dirname "$img")"
 simg_dir="$(dirname "$simg")"
@@ -261,9 +280,5 @@ hardened_cmdline="${hardened_cmdline:+$hardened_cmdline }lockdown=$lockdown_mode
 
 ukify build --linux="$kernel" --initrd="$initrd" --cmdline="$hardened_cmdline" --output="$img"
 if [ -f "$img" ] ; then
-	# Keep a rollback target before replacing the active signed UKI.
-	if [ -f "$simg" ]; then
-		mv -f "$simg" "$simgold"
-	fi
 	sbsign --key "$sign_key" --cert "$sign_cert" --output "$simg" "$img"
 fi

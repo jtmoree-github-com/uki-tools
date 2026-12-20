@@ -15,7 +15,7 @@ For setup and day-to-day usage, see `README.md`.
 
 - **`uki-build.sh`**
   - Builds/signs UKI artifacts.
-  - Handles kernel cmdline hardening, key/cert validation, DER→PEM handling.
+  - Handles kernel cmdline hardening, key/cert validation, DER/PEM sibling handling.
   - Writes UKI files under `UKI_EFI_DIR`.
   - Does **not** modify EFI NVRAM entries.
 

@@ -13,8 +13,6 @@ dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
 dual_current_label=${UKI_DUAL_CURRENT_LABEL:-UKI Kernel Current}
 dual_old_label=${UKI_DUAL_OLD_LABEL:-UKI Kernel Old}
-dual_current_loader=${UKI_DUAL_CURRENT_LOADER:-\\vmlinuz}
-dual_old_loader=${UKI_DUAL_OLD_LOADER:-\\vmlinuz.old}
 
 rolling_label_prefix=${UKI_ROLLING_LABEL_PREFIX:-$boot_label}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
@@ -24,7 +22,7 @@ for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL UKI_DUAL_CURRENT_LOADER UKI_DUAL_OLD_LOADER \
+	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
 	UKI_ROLLING_LABEL_PREFIX UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
 do
 	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
@@ -38,7 +36,7 @@ for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL UKI_DUAL_CURRENT_LOADER UKI_DUAL_OLD_LOADER \
+	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
 	UKI_ROLLING_LABEL_PREFIX UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
@@ -55,8 +53,6 @@ dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
 dual_current_label=${UKI_DUAL_CURRENT_LABEL:-UKI Kernel Current}
 dual_old_label=${UKI_DUAL_OLD_LABEL:-UKI Kernel Old}
-dual_current_loader=${UKI_DUAL_CURRENT_LOADER:-\\vmlinuz}
-dual_old_loader=${UKI_DUAL_OLD_LOADER:-\\vmlinuz.old}
 rolling_label_prefix=${UKI_ROLLING_LABEL_PREFIX:-$boot_label}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
@@ -249,6 +245,14 @@ fi
 if [ "$install_model" = "dual" ]; then
 	current_path="$kernel_boot_dir/$dual_current_file"
 	old_path="$kernel_boot_dir/$dual_old_file"
+	dual_current_loader=$(loader_for_esp_path "$efi_dir/$dual_current_file") || {
+		echo "error: could not derive dual current loader path from UKI_EFI_DIR and UKI_DUAL_CURRENT_FILE" >&2
+		exit 1
+	}
+	dual_old_loader=$(loader_for_esp_path "$efi_dir/$dual_old_file") || {
+		echo "error: could not derive dual old loader path from UKI_EFI_DIR and UKI_DUAL_OLD_FILE" >&2
+		exit 1
+	}
 	dual_current_loader=$(normalize_loader_path "$dual_current_loader")
 	dual_old_loader=$(normalize_loader_path "$dual_old_loader")
 
