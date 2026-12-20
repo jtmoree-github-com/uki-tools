@@ -33,4 +33,5 @@ UKI_ALLOW_EMERGENCY_SHELL=0
 # UKI_DUAL_OLD_LOADER=\\vmlinuz.old
 
 ## Rolling model retention. Leave unset to disable cleanup.
+# UKI_ROLLING_LABEL_PREFIX="Linux UKI"
 # UKI_ROLLING_KEEP_COUNT=2

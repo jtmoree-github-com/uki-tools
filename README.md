@@ -110,6 +110,7 @@ UEFI install behavior is controlled by `/etc/default/uki-tools`:
 UKI_INSTALL_MODEL=single      # single | dual | rolling
 UKI_EFI_DIR=/boot/efi/EFI/Linux
 UKI_SINGLE_LABEL="UKI Direct" # single mode; empty/unset uses default
+UKI_ROLLING_LABEL_PREFIX="UKI Direct"
 UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
 ```
 
@@ -123,6 +124,9 @@ Model behavior:
 
 `UKI_EFI_DIR` controls where `uki-build.sh` writes UKI artifacts and where
 `uki-install.sh` looks for the default signed UKI.
+
+`UKI_ROLLING_LABEL_PREFIX` controls the rolling EFI entry label prefix
+before the timestamp is appended.
 
 When `UKI_ROLLING_KEEP_COUNT` is set in `rolling` mode, old EFI entries are
 deleted and their corresponding UKI files are removed.
