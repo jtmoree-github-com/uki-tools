@@ -105,6 +105,12 @@ Install or refresh the UEFI boot entry for the signed UKI:
 ./uki-install.sh
 ```
 
+Preview actions without changing files or EFI NVRAM:
+
+```bash
+./uki-install.sh --dry-run
+```
+
 UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
@@ -123,6 +129,10 @@ Model behavior:
   then creates missing EFI entries
 - `rolling`: creates a timestamped UKI copy and EFI entry per run
   (`linux-signed-YYYYmmdd-HHMMSS.efi`)
+
+For managed entries, `uki-install.sh` reconciles existing EFI entries by
+label/loader so configured labels are applied consistently without creating
+duplicate labels for the same managed target.
 
 `UKI_EFI_DIR` controls where `uki-build.sh` writes UKI artifacts and where
 `uki-install.sh` looks for the default signed UKI.
@@ -183,9 +193,8 @@ After package installation, hooks will automatically refresh the signed UKI when
 
 The hooks call `uki-refresh.sh`, which:
 
-- resolves the best kernel/initrd pair
 - uses a lock file to avoid concurrent rebuild races
-- calls `uki-build.sh` and `uki-install.sh`
+- calls `uki-install.sh` (which applies the configured mode and runs builds as needed)
 
 Automatic rebuild settings are persisted in
 `/etc/default/uki-tools`:

@@ -26,7 +26,7 @@ For setup and day-to-day usage, see `README.md`.
 
 - **`uki-refresh.sh`**
   - Hook orchestrator.
-  - Resolves kernel/initrd pair, locks, runs build then install.
+  - Enforces locking and delegates hook context to `uki-install.sh`.
   - Sources persisted config from `/etc/default/uki-tools`.
 
 - **`mok-manage.sh`**
@@ -35,9 +35,8 @@ For setup and day-to-day usage, see `README.md`.
 ## Control flow
 
 1. Kernel/initramfs hook triggers `uki-refresh.sh`.
-2. `uki-refresh.sh` loads config, resolves inputs, enforces lock.
-3. `uki-build.sh` produces signed UKI artifacts.
-4. `uki-install.sh` applies selected UEFI install model.
+2. `uki-refresh.sh` loads config, enforces lock, and invokes `uki-install.sh`.
+3. `uki-install.sh` applies selected install model and runs required build/install actions.
 
 Manual operation can run `uki-build.sh` and `uki-install.sh` independently.
 
