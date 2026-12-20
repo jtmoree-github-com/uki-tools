@@ -1,10 +1,16 @@
 #!/bin/sh
 set -eu
 
-mkuki_override_set=0
-if [ "${MKUKI_BIN+x}" = x ]; then
-	mkuki_override_set=1
-	mkuki_override=$MKUKI_BIN
+build_override_set=0
+if [ "${UKI_BUILD_BIN+x}" = x ]; then
+	build_override_set=1
+	build_override=$UKI_BUILD_BIN
+fi
+
+install_override_set=0
+if [ "${UKI_INSTALL_BIN+x}" = x ]; then
+	install_override_set=1
+	install_override=$UKI_INSTALL_BIN
 fi
 
 lock_override_set=0
@@ -41,8 +47,11 @@ if [ -r /etc/default/uki-tools ]; then
 	. /etc/default/uki-tools
 fi
 
-if [ "$mkuki_override_set" -eq 1 ]; then
-	MKUKI_BIN=$mkuki_override
+if [ "$build_override_set" -eq 1 ]; then
+	UKI_BUILD_BIN=$build_override
+fi
+if [ "$install_override_set" -eq 1 ]; then
+	UKI_INSTALL_BIN=$install_override
 fi
 if [ "$lock_override_set" -eq 1 ]; then
 	UKI_LOCK_FILE=$lock_override
@@ -54,7 +63,8 @@ if [ "$cert_override_set" -eq 1 ]; then
 	MOK_CERT_PATH=$cert_override
 fi
 
-mkuki=${MKUKI_BIN:-/usr/sbin/mkuki.sh}
+ukibuild=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
+ukiinstall=${UKI_INSTALL_BIN:-/usr/sbin/uki-install.sh}
 lock_file=${UKI_LOCK_FILE:-/run/lock/luks-root-smartcard-uki.lock}
 default_key=${MOK_KEY_PATH:-/root/secureboot/keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot/keys/MOK.crt}
@@ -109,7 +119,8 @@ resolve_pair() {
 	initrd=$(printf '%s\n' "$pair" | sed -n '2p')
 }
 
-[ -x "$mkuki" ] || { echo "uki-refresh: mkuki script not found: $mkuki" >&2; exit 0; }
+[ -x "$ukibuild" ] || { echo "uki-refresh: UKI build script not found: $ukibuild" >&2; exit 0; }
+[ -x "$ukiinstall" ] || { echo "uki-refresh: UKI install script not found: $ukiinstall" >&2; exit 0; }
 [ -f "$default_key" ] || { echo "uki-refresh: signing key missing: $default_key" >&2; exit 0; }
 [ -f "$default_cert" ] || { echo "uki-refresh: signing cert missing: $default_cert" >&2; exit 0; }
 
@@ -144,9 +155,11 @@ if ! flock -n 9; then
 fi
 
 if [ "$allow_emergency_shell" -eq 1 ]; then
-	"$mkuki" --allow-emergency-shell --lockdown="$lockdown_mode" \
+	"$ukibuild" --allow-emergency-shell --lockdown="$lockdown_mode" \
 		"$kernel" "$initrd" "$default_key" "$default_cert"
 else
-	"$mkuki" --disable-emergency-shell --lockdown="$lockdown_mode" \
+	"$ukibuild" --disable-emergency-shell --lockdown="$lockdown_mode" \
 		"$kernel" "$initrd" "$default_key" "$default_cert"
 fi
+
+"$ukiinstall"

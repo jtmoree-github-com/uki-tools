@@ -1,4 +1,5 @@
-mkuki.sh usr/sbin/
+uki-build.sh usr/sbin/
+uki-install.sh usr/sbin/
 mok-manage.sh usr/sbin/
 uki-refresh.sh usr/sbin/
 kernel-postinst-uki etc/kernel/postinst.d/zz-uki-tools

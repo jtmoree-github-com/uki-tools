@@ -15,13 +15,15 @@ Package: `uki-tools`
 ### Main Tools
 
 - `mok-manage.sh`: manage Secure Boot MOK key and certificate lifecycle
-- `mkuki.sh`: build and sign a UKI using an existing key/certificate
+- `uki-build.sh`: build and sign a UKI using an existing key/certificate
+- `uki-install.sh`: configure UEFI boot entry for the signed UKI
 - `uki-refresh.sh`: automation helper used by package hooks
 
 ## Scripts
 
 - `mok-manage.sh`
-- `mkuki.sh`
+- `uki-build.sh`
+- `uki-install.sh`
 - `uki-refresh.sh`
 - `kernel-postinst-uki`
 - `initramfs-post-update-uki`
@@ -38,7 +40,7 @@ Installed hook targets:
 - Certificate (DER, for MOK enrollment): `/root/secureboot/keys/MOK.crt`
 - Certificate (PEM, for signing): `/root/secureboot/keys/MOK.pem`
 
-`mkuki.sh` uses these as defaults, but you can override key and certificate
+`uki-build.sh` uses these as defaults, but you can override key and certificate
 paths in `/etc/default/uki-tools`, by setting `MOK_KEY_PATH` and
 `MOK_CERT_PATH` in the environment, or by passing explicit `key cert`
 arguments.
@@ -78,23 +80,57 @@ Using default kernel/initrd symlinks (`/boot/vmlinuz` and `/boot/initrd.img`)
 and default key/cert paths:
 
 ```bash
-./mkuki.sh
+./uki-build.sh
 ```
 
 Using explicit kernel and initrd paths:
 
 ```bash
-./mkuki.sh --kernel /boot/vmlinuz-$(uname -r) --initrd /boot/initrd.img-$(uname -r)
+./uki-build.sh --kernel /boot/vmlinuz-$(uname -r) --initrd /boot/initrd.img-$(uname -r)
 ```
 
 Using explicit key/cert paths:
 
 ```bash
-./mkuki.sh <kernel> <initrd> /root/secureboot/keys/MOK.key /root/secureboot/keys/MOK.crt
+./uki-build.sh <kernel> <initrd> /root/secureboot/keys/MOK.key /root/secureboot/keys/MOK.crt
 ```
 
-`mkuki.sh` accepts either positional kernel/initrd arguments or
+`uki-build.sh` accepts either positional kernel/initrd arguments or
 `--kernel`/`--initrd` options.
+
+Install or refresh the UEFI boot entry for the signed UKI:
+
+```bash
+./uki-install.sh
+```
+
+UEFI install behavior is controlled by `/etc/default/uki-tools`:
+
+```bash
+UKI_INSTALL_MODEL=single      # single | dual | rolling
+UKI_EFI_DIR=/boot/efi/EFI/Linux
+UKI_SINGLE_LABEL="UKI Direct" # single mode; empty/unset uses default
+UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
+```
+
+Model behavior:
+
+- `single`: one persistent EFI entry for `linux-signed.efi`
+- `dual`: creates EFI entries for `vmlinuz` and `vmlinuz.old` when those
+  files exist in `/boot`
+- `rolling`: creates a timestamped UKI copy and EFI entry per run
+  (`linux-signed-YYYYmmdd-HHMMSS.efi`)
+
+`UKI_EFI_DIR` controls where `uki-build.sh` writes UKI artifacts and where
+`uki-install.sh` looks for the default signed UKI.
+
+When `UKI_ROLLING_KEEP_COUNT` is set in `rolling` mode, old EFI entries are
+deleted and their corresponding UKI files are removed.
+
+Dual-mode paths and labels are also configurable with:
+`UKI_KERNEL_BOOT_DIR`, `UKI_DUAL_CURRENT_FILE`, `UKI_DUAL_OLD_FILE`,
+`UKI_DUAL_CURRENT_LABEL`, `UKI_DUAL_OLD_LABEL`,
+`UKI_DUAL_CURRENT_LOADER`, and `UKI_DUAL_OLD_LOADER`.
 
 Hardened command-line defaults:
 
@@ -106,7 +142,7 @@ lockdown=confidentiality
 To allow emergency-shell access:
 
 ```bash
-./mkuki.sh --allow-emergency-shell <kernel> <initrd>
+./uki-build.sh --allow-emergency-shell <kernel> <initrd>
 ```
 
 Emergency-shell access is disabled by default. `--disable-emergency-shell`
@@ -116,8 +152,8 @@ alias.
 To choose a different kernel lockdown mode:
 
 ```bash
-./mkuki.sh --lockdown=integrity <kernel> <initrd>
-./mkuki.sh --lockdown=none <kernel> <initrd>
+./uki-build.sh --lockdown=integrity <kernel> <initrd>
+./uki-build.sh --lockdown=none <kernel> <initrd>
 ```
 
 Supported lockdown modes are `none`, `integrity`, and `confidentiality`.
@@ -127,9 +163,9 @@ before adding the selected hardened values.
 
 Outputs:
 
-- Unsigned UKI: `/boot/efi/EFI/Linux/linux-unsigned.efi`
-- Signed UKI: `/boot/efi/EFI/Linux/linux-signed.efi`
-- Previous signed UKI (rotated): `/boot/efi/EFI/Linux/linux-signed-old.efi`
+- Unsigned UKI: `$UKI_EFI_DIR/linux-unsigned.efi` (default `/boot/efi/EFI/Linux/linux-unsigned.efi`)
+- Signed UKI: `$UKI_EFI_DIR/linux-signed.efi` (default `/boot/efi/EFI/Linux/linux-signed.efi`)
+- Previous signed UKI (rotated): `$UKI_EFI_DIR/linux-signed-old.efi` (default `/boot/efi/EFI/Linux/linux-signed-old.efi`)
 
 ## 5) Automatic refresh on updates
 
@@ -142,7 +178,7 @@ The hooks call `uki-refresh.sh`, which:
 
 - resolves the best kernel/initrd pair
 - uses a lock file to avoid concurrent rebuild races
-- calls `mkuki.sh` as the single build/sign implementation
+- calls `uki-build.sh` and `uki-install.sh`
 
 Automatic rebuild settings are persisted in
 `/etc/default/uki-tools`:
@@ -160,10 +196,10 @@ intentionally required.
 
 ## Notes
 
-- `mkuki.sh` does not generate key/cert.
-- `mkuki.sh` does not import MOK certificates.
-- `mkuki.sh` requires a DER certificate input and verifies the format.
-- `mkuki.sh` signs using the matching PEM sibling file (`.pem`) and regenerates it from DER when missing or invalid.
+- `uki-build.sh` does not generate key/cert.
+- `uki-build.sh` does not import MOK certificates.
+- `uki-build.sh` requires a DER certificate input and verifies the format.
+- `uki-build.sh` signs using the matching PEM sibling file (`.pem`) and regenerates it from DER when missing or invalid.
 - `mok-manage.sh` maintains both DER and PEM certificate files.
 - Hooks skip safely if key/cert are not present yet.
 
@@ -174,6 +210,7 @@ intentionally required.
 ./mok-manage.sh import
 # reboot and complete MokManager enrollment
 ./mok-manage.sh status
-./mkuki.sh /boot/vmlinuz-$(uname -r) /boot/initrd.img-$(uname -r)
+./uki-build.sh /boot/vmlinuz-$(uname -r) /boot/initrd.img-$(uname -r)
+./uki-install.sh
 # after this, hooks keep the UKI refreshed on kernel/initrd updates
 ```

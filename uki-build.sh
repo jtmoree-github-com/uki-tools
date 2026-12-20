@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# mkuki.sh workflow
+# uki-build.sh workflow
 #
 # 1) Validate input and signing material
 #    - Uses /boot/vmlinuz and /boot/initrd.img by default.
@@ -12,7 +12,7 @@ set -eu
 #
 # 2) Build UKI image
 #    - Uses ukify to combine kernel + initrd + current kernel cmdline into
-#      an unsigned EFI binary at /boot/efi/EFI/Linux/linux-unsigned.efi.
+#      an unsigned EFI binary at $UKI_EFI_DIR/linux-unsigned.efi.
 #    - Adds hardened defaults to the UKI command line:
 #      systemd.emergency_shell=0 and lockdown=confidentiality.
 #    - Supports --allow-emergency-shell and --lockdown=none|integrity|confidentiality.
@@ -21,13 +21,8 @@ set -eu
 #    - Rotates existing signed image to linux-signed-old.efi.
 #    - Signs unsigned image with sbsign into linux-signed.efi.
 #
-# 4) Ensure boot entry exists
-#    - Creates a persistent "UKI Direct" EFI boot entry only if missing.
-
-img=/boot/efi/EFI/Linux/linux-unsigned.efi
-simg=/boot/efi/EFI/Linux/linux-signed.efi
-simgold=/boot/efi/EFI/Linux/linux-signed-old.efi
-loader_path='\EFI\Linux\linux-signed.efi'
+# 4) Produce signed UKI artifact
+#    - Does not modify UEFI NVRAM or boot entries.
 
 kernel=
 initrd=
@@ -68,6 +63,11 @@ fi
 if [ "$key_dir_override_set" -eq 1 ]; then
 	MOK_KEY_DIR=$key_dir_override
 fi
+
+efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/Linux}
+img=${UKI_UNSIGNED_IMAGE:-$efi_dir/linux-unsigned.efi}
+simg=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
+simgold=${UKI_SIGNED_OLD_IMAGE:-$efi_dir/linux-signed-old.efi}
 
 default_key=${MOK_KEY_PATH:-/root/secureboot/keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot/keys/MOK.crt}
@@ -179,16 +179,6 @@ sign_cert=""
 sign_cert_pem=""
 using_default_paths=0
 
-# Resolve the EFI partition backing /boot/efi (for efibootmgr --create).
-# This shows the partition (e.g., /dev/nvme0n1p1).
-DF_OUT=$(df --output=source /boot/efi | tail -1)
-
-# lsblk returns a bare name (e.g. nvme0n1); prepend /dev/ for efibootmgr.
-DISK=/dev/$(lsblk -no PKNAME "$DF_OUT")
-
-# This extracts the specific partition number
-PART=$(lsblk -no PARTN "$DF_OUT")
-
 # Keep signing material private to this process.
 umask 077
 
@@ -276,13 +266,4 @@ if [ -f "$img" ] ; then
 		mv -f "$simg" "$simgold"
 	fi
 	sbsign --key "$sign_key" --cert "$sign_cert" --output "$simg" "$img"
-	# Avoid duplicate NVRAM entries by only creating when absent.
-	if ! efibootmgr | grep -Fq "UKI Direct"; then
-		efibootmgr --create \
-			--disk "$DISK" \
-			--part "$PART" \
-			--label "UKI Direct" \
-			--loader "$loader_path" \
-			--unicode
-	fi
 fi
