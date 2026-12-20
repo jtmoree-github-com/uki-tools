@@ -1,0 +1,10 @@
+# Persistent settings for automatic UKI rebuilds.
+# Valid lockdown modes: none, integrity, confidentiality
+UKI_LOCKDOWN_MODE=confidentiality
+
+# Set to 1 to allow systemd emergency shell access.
+UKI_ALLOW_EMERGENCY_SHELL=0
+
+# Override signing material paths for systems using non-default locations.
+# MOK_KEY_PATH=/root/secureboot/keys/MOK.key
+# MOK_CERT_PATH=/root/secureboot/keys/MOK.crt

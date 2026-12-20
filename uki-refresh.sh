@@ -1,10 +1,75 @@
 #!/bin/sh
 set -eu
 
+mkuki_override_set=0
+if [ "${MKUKI_BIN+x}" = x ]; then
+	mkuki_override_set=1
+	mkuki_override=$MKUKI_BIN
+fi
+
+lock_override_set=0
+if [ "${UKI_LOCK_FILE+x}" = x ]; then
+	lock_override_set=1
+	lock_override=$UKI_LOCK_FILE
+fi
+
+key_override_set=0
+if [ "${MOK_KEY_PATH+x}" = x ]; then
+	key_override_set=1
+	key_override=$MOK_KEY_PATH
+fi
+
+cert_override_set=0
+if [ "${MOK_CERT_PATH+x}" = x ]; then
+	cert_override_set=1
+	cert_override=$MOK_CERT_PATH
+fi
+
+lockdown_override_set=0
+if [ "${UKI_LOCKDOWN_MODE+x}" = x ]; then
+	lockdown_override_set=1
+	lockdown_override=$UKI_LOCKDOWN_MODE
+fi
+
+emergency_override_set=0
+if [ "${UKI_ALLOW_EMERGENCY_SHELL+x}" = x ]; then
+	emergency_override_set=1
+	emergency_override=$UKI_ALLOW_EMERGENCY_SHELL
+fi
+
+if [ -r /etc/default/uki-tools ]; then
+	. /etc/default/uki-tools
+fi
+
+if [ "$mkuki_override_set" -eq 1 ]; then
+	MKUKI_BIN=$mkuki_override
+fi
+if [ "$lock_override_set" -eq 1 ]; then
+	UKI_LOCK_FILE=$lock_override
+fi
+if [ "$key_override_set" -eq 1 ]; then
+	MOK_KEY_PATH=$key_override
+fi
+if [ "$cert_override_set" -eq 1 ]; then
+	MOK_CERT_PATH=$cert_override
+fi
+
 mkuki=${MKUKI_BIN:-/usr/sbin/mkuki.sh}
 lock_file=${UKI_LOCK_FILE:-/run/lock/luks-root-smartcard-uki.lock}
 default_key=${MOK_KEY_PATH:-/root/secureboot/keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot/keys/MOK.crt}
+
+if [ "$lockdown_override_set" -eq 1 ]; then
+	lockdown_mode=$lockdown_override
+else
+	lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
+fi
+
+if [ "$emergency_override_set" -eq 1 ]; then
+	allow_emergency_shell=$emergency_override
+else
+	allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
+fi
 
 kver=${1:-}
 kernel=${2:-}
@@ -53,6 +118,24 @@ resolve_pair || { echo "uki-refresh: could not resolve kernel/initrd pair" >&2; 
 [ -f "$kernel" ] || { echo "uki-refresh: kernel missing: $kernel" >&2; exit 0; }
 [ -f "$initrd" ] || { echo "uki-refresh: initrd missing: $initrd" >&2; exit 0; }
 
+case "$lockdown_mode" in
+	none|integrity|confidentiality)
+		;;
+	*)
+		echo "uki-refresh: invalid UKI_LOCKDOWN_MODE: $lockdown_mode" >&2
+		exit 0
+		;;
+esac
+
+case "$allow_emergency_shell" in
+	0|1)
+		;;
+	*)
+		echo "uki-refresh: UKI_ALLOW_EMERGENCY_SHELL must be 0 or 1" >&2
+		exit 0
+		;;
+esac
+
 mkdir -p "$(dirname "$lock_file")"
 exec 9>"$lock_file"
 if ! flock -n 9; then
@@ -60,4 +143,10 @@ if ! flock -n 9; then
 	exit 0
 fi
 
-"$mkuki" "$kernel" "$initrd" "$default_key" "$default_cert"
+if [ "$allow_emergency_shell" -eq 1 ]; then
+	"$mkuki" --allow-emergency-shell --lockdown="$lockdown_mode" \
+		"$kernel" "$initrd" "$default_key" "$default_cert"
+else
+	"$mkuki" --disable-emergency-shell --lockdown="$lockdown_mode" \
+		"$kernel" "$initrd" "$default_key" "$default_cert"
+fi

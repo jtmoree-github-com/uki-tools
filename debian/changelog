@@ -1,3 +1,12 @@
+uki-tools (1.0.3) unstable; urgency=medium
+
+  * Add hardened UKI command-line defaults for emergency shell and kernel lockdown.
+  * Support lockdown modes: none, integrity, and confidentiality.
+  * Persist automatic rebuild settings in /etc/default/uki-tools.
+  * Apply hardened settings to automatic kernel and initramfs rebuild hooks.
+
+ -- JT <jtmoree@users.noreply.github.com>  Sun, 20 Dec 2026 12:54:10 -0700
+
 uki-tools (1.0.2) unstable; urgency=medium
 
   * Initial packaged release.
