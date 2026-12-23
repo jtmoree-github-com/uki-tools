@@ -114,31 +114,38 @@ Preview actions without changing files or EFI NVRAM:
 UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
-UKI_INSTALL_MODEL=single      # single | dual | rolling
+UKI_INSTALL_MODEL=dual        # single | dual | rolling
 UKI_EFI_DIR=/boot/efi/EFI
-UKI_SINGLE_LABEL="UKI Direct" # single mode; empty/unset uses default
-UKI_ROLLING_LABEL_PREFIX="UKI Direct"
+UKI_SINGLE_LABEL="vmlinuz-<kernel-version>" # single mode; leave unset to use kernel image name
 UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
 ```
 
 Model behavior:
 
-- `single`: one persistent EFI entry for `linux-signed.efi`
+- `single`: one persistent EFI entry for a UKI named from the source kernel
+  image (for example, `vmlinuz-7.3.0-15-generic.efi`)
 - `dual`: always rebuilds the `vmlinuz` UKI target; rebuilds the
   `vmlinuz.old` UKI target only when the old UKI file does not exist,
   then creates missing EFI entries
 - `rolling`: creates a timestamped UKI copy and EFI entry per run
-  (`linux-signed-YYYYmmdd-HHMMSS.efi`)
+  using the source kernel name and timestamp
+  (`vmlinuz-<version>-YYYYmmdd-HHMMSS.efi`)
 
 For managed entries, `uki-install.sh` reconciles existing EFI entries by
 label/loader so configured labels are applied consistently without creating
 duplicate labels for the same managed target.
 
+The managed target is marked active and placed first in `BootOrder`. In dual
+mode this means the `vmlinuz` entry is prioritized over `vmlinuz.old`.
+The existing `BootOrder` is retained after the prioritized entry, with inactive
+and unrelated entries not unnecessarily discarded.
+
 `UKI_EFI_DIR` controls where `uki-build.sh` writes UKI artifacts and where
 `uki-install.sh` looks for the default signed UKI.
 
-`UKI_ROLLING_LABEL_PREFIX` controls the rolling EFI entry label prefix
-before the timestamp is appended.
+In rolling mode, both the EFI file name and entry label use the source
+kernel name (normally `vmlinuz-<version>`), followed by
+`YYYYmmdd-HHMMSS`.
 
 When `UKI_ROLLING_KEEP_COUNT` is set in `rolling` mode, old EFI entries are
 deleted and their corresponding UKI files are removed.
@@ -181,8 +188,11 @@ before adding the selected hardened values.
 
 Outputs:
 
-- Unsigned UKI: `$UKI_EFI_DIR/linux-unsigned.efi` (default `/boot/efi/EFI/linux-unsigned.efi`)
-- Signed UKI: `$UKI_EFI_DIR/linux-signed.efi` (default `/boot/efi/EFI/linux-signed.efi`)
+- Single UKI: `$UKI_EFI_DIR/<source-kernel-name>.efi`
+- Dual UKIs: `$UKI_EFI_DIR/vmlinuz.efi` and `$UKI_EFI_DIR/vmlinuz.old.efi`
+- Rolling UKIs: `$UKI_EFI_DIR/<source-kernel-name>-<timestamp>.efi`
+
+Unsigned working images are removed after signing.
 
 ## 5) Automatic refresh on updates
 

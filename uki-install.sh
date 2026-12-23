@@ -2,12 +2,20 @@
 set -eu
 
 signed_image=${UKI_SIGNED_IMAGE:-}
+signed_image_explicit=0
+if [ "${UKI_SIGNED_IMAGE+x}" = x ]; then
+	signed_image_explicit=1
+fi
 boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-single}
+install_model=${UKI_INSTALL_MODEL:-dual}
 dry_run=0
+managed_entry_num=
+deleted_bootnums=
+efi_state_cache=
+efi_updated=0
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
@@ -24,23 +32,11 @@ default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 
-rolling_label_prefix=${UKI_ROLLING_LABEL_PREFIX:-$boot_label}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 single_label=${UKI_SINGLE_LABEL:-$boot_label}
-
-for var in \
-	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
-	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
-	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
-	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
-	UKI_ROLLING_LABEL_PREFIX UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
-do
-	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
-done
-
-if [ -r /etc/default/uki-tools ]; then
-	. /etc/default/uki-tools
+single_label_explicit=0
+if [ "${UKI_SINGLE_LABEL+x}" = x ]; then
+	single_label_explicit=1
 fi
 
 for var in \
@@ -49,7 +45,25 @@ for var in \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
 	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
-	UKI_ROLLING_LABEL_PREFIX UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
+	UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
+do
+	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
+done
+
+if [ -r /etc/default/uki-tools ]; then
+	. /etc/default/uki-tools
+fi
+if [ "${UKI_SIGNED_IMAGE+x}" = x ]; then
+	signed_image_explicit=1
+fi
+
+for var in \
+	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
+	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
+	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
+	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
+	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
+	UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
 done
@@ -59,7 +73,7 @@ boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-single}
+install_model=${UKI_INSTALL_MODEL:-dual}
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
@@ -73,7 +87,6 @@ default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
-rolling_label_prefix=${UKI_ROLLING_LABEL_PREFIX:-$boot_label}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
@@ -82,8 +95,8 @@ single_label=${UKI_SINGLE_LABEL:-$boot_label}
 usage() {
 	echo "usage: $0 [options]" >&2
 	echo "options:" >&2
-	echo "  --signed-image=PATH          Signed UKI image path (default: \$UKI_EFI_DIR/linux-signed.efi)" >&2
-	echo "  --model=single|dual|rolling  UEFI entry model (default: single)" >&2
+	echo "  --signed-image=PATH          Signed UKI image path (default: \$UKI_EFI_DIR/<kernel-name>.efi)" >&2
+	echo "  --model=single|dual|rolling  UEFI entry model (default: dual)" >&2
 	echo "  --label=TEXT                 EFI boot entry label (default: UKI Direct)" >&2
 	echo "  --loader-path=PATH           EFI loader path (default derived from signed image)" >&2
 	echo "  --disk=PATH                  EFI disk for boot entry (default resolved from /boot/efi)" >&2
@@ -109,6 +122,10 @@ normalize_loader_path() {
 	esac
 }
 
+canonical_loader() {
+	printf '%s' "$1" | sed 's#^[\\/]*#\\#; s#/#\\#g'
+}
+
 loader_for_esp_path() {
 	path=$1
 	case "$path" in
@@ -132,13 +149,22 @@ ensure_disk_part() {
 create_entry_if_missing() {
 	entry_label=$1
 	entry_loader=$2
+	entry_loader=$(canonical_loader "$entry_loader")
+	created_entry_num=
 
 	exact_match=0
 	while IFS='|' read -r num label loader; do
 		[ -n "$num" ] || continue
-		if [ "$loader" = "$entry_loader" ]; then
+		canon_loader=$(canonical_loader "$loader")
+		if [ "$canon_loader" = "$entry_loader" ]; then
 			if [ "$label" = "$entry_label" ]; then
-				exact_match=1
+				if [ "$exact_match" -eq 1 ]; then
+					delete_boot_entry "$num"
+				else
+					exact_match=1
+					created_entry_num=$num
+					managed_entry_num=$num
+				fi
 			else
 				delete_boot_entry "$num"
 			fi
@@ -151,24 +177,135 @@ EOF
 
 	if [ "$exact_match" -ne 1 ]; then
 		if [ "$dry_run" -eq 1 ]; then
+			efi_updated=1
 			dry_run_log "efibootmgr --create --disk $boot_disk --part $boot_part --label \"$entry_label\" --loader \"$entry_loader\" --unicode"
 		else
-			efibootmgr --create \
-				--disk "$boot_disk" \
-				--part "$boot_part" \
-				--label "$entry_label" \
-				--loader "$entry_loader" \
-				--unicode
+			printf 'Creating EFI entry: %s (%s)\n' "$entry_label" "$entry_loader"
+			create_output=$(efibootmgr -c -d "$boot_disk" -p "$boot_part" \
+				-L "$entry_label" -l "$entry_loader" -u 2>&1)
+			efi_updated=1
+			efi_state_cache=
+			created_entry_num=$(printf '%s\n' "$create_output" |
+				awk '/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*/ {
+					num=substr($1,5,4)
+				} END { print num }')
+			if [ -n "$created_entry_num" ]; then
+				managed_entry_num=$created_entry_num
+			fi
+		fi
+	fi
+
+	if [ -z "$managed_entry_num" ] && [ "$dry_run" -ne 1 ]; then
+		while IFS='|' read -r num label loader; do
+			[ -n "$num" ] || continue
+			canon_loader=$(canonical_loader "$loader")
+			if [ "$label" = "$entry_label" ] && [ "$canon_loader" = "$entry_loader" ]; then
+				managed_entry_num=$num
+				break
+			fi
+		done <<EOF
+$(list_boot_entries)
+EOF
+	fi
+
+	if [ "$dry_run" -ne 1 ] && [ -n "$managed_entry_num" ]; then
+		printf 'EFI entry mapping: %s (%s) -> Boot%s\n' "$entry_label" "$entry_loader" "$managed_entry_num"
+	fi
+}
+
+set_entry_priority() {
+	priority_label=$1
+	priority_loader=$2
+	priority_num=
+	boot_order=
+	canon_priority=$(canonical_loader "$priority_loader")
+
+	while IFS='|' read -r num label loader; do
+		[ -n "$num" ] || continue
+		if [ "$dry_run" -eq 1 ]; then
+			case ",$deleted_bootnums," in
+				*",$num,"*) continue ;;
+			esac
+		fi
+		canon_loader=$(canonical_loader "$loader")
+		if [ -z "$priority_num" ] && [ "$label" = "$priority_label" ] && [ "$canon_loader" = "$canon_priority" ]; then
+			priority_num=$num
+		fi
+	done <<EOF
+$(list_boot_entries)
+EOF
+
+	if [ -z "$efi_state_cache" ]; then
+		efi_state_cache=$(efibootmgr 2>/dev/null)
+	fi
+	boot_order=$(printf '%s\n' "$efi_state_cache" | awk '/^BootOrder:/ { sub(/^[^:]*:[[:space:]]*/, ""); print }' | sed 's/[[:space:]]//g')
+
+	if [ -z "$priority_num" ]; then
+		if [ "$dry_run" -eq 1 ]; then
+			dry_run_log "activate and place label \"$priority_label\" loader \"$priority_loader\" first in BootOrder"
+			return 0
+		fi
+		echo "error: could not find EFI entry for label '$priority_label' loader '$priority_loader'" >&2
+		exit 1
+	fi
+	case "$priority_num" in
+		[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f])
+			;;
+		*)
+			echo "error: invalid EFI entry number: '$priority_num'" >&2
+			return 1
+			;;
+	esac
+
+	new_order=$priority_num
+	old_ifs=$IFS
+	IFS=,
+	for num in $boot_order; do
+		if [ -n "$num" ] && [ "$num" != "$priority_num" ]; then
+			if [ "$dry_run" -eq 1 ]; then
+				case ",$deleted_bootnums," in
+					*",$num,"*) continue ;;
+				esac
+			fi
+			new_order="$new_order,$num"
+		fi
+	done
+	IFS=$old_ifs
+
+	if [ "$dry_run" -eq 1 ]; then
+		active_state=$(printf '%s\n' "$efi_state_cache" | awk -v num="$priority_num" '$1 == "Boot" num "*" { print "active"; exit }')
+		if [ "$active_state" != "active" ]; then
+			efi_updated=1
+			dry_run_log "efibootmgr -b $priority_num -a"
+		fi
+		if [ "$boot_order" != "$new_order" ]; then
+			efi_updated=1
+			dry_run_log "efibootmgr -o $new_order"
+		fi
+	else
+		active_state=$(printf '%s\n' "$efi_state_cache" | awk -v num="$priority_num" '$1 == "Boot" num "*" { print "active"; exit }')
+		if [ "$active_state" != "active" ]; then
+			printf 'Activating EFI entry: %s (Boot%s)\n' "$priority_label" "$priority_num"
+			efibootmgr -q -b "$priority_num" -a
+			efi_updated=1
+		fi
+		if [ "$boot_order" != "$new_order" ]; then
+			printf 'Updating EFI BootOrder: %s\n' "$new_order"
+			efibootmgr -q -o "$new_order"
+			efi_updated=1
 		fi
 	fi
 }
 
 list_boot_entries() {
-	efibootmgr | awk '
-		/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*/ {
+	if [ -z "$efi_state_cache" ]; then
+		efi_state_cache=$(efibootmgr 2>/dev/null)
+	fi
+	printf '%s\n' "$efi_state_cache" | awk '
+		/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]/ {
 			num = substr($1, 5, 4)
 			line = $0
-			sub(/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\* /, "", line)
+			sub(/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][* ]*[ ]*/, "", line)
 			label = line
 			sub(/[[:space:]]+HD\(.*$/, "", label)
 			loader = ""
@@ -179,6 +316,11 @@ list_boot_entries() {
 				if (end_pos > 0) {
 					loader = substr(rest, 1, end_pos - 1)
 				}
+			} else {
+				hd_pos = index(line, ")/")
+				if (hd_pos > 0) {
+					loader = substr(line, hd_pos + 2)
+				}
 			}
 			print num "|" label "|" loader
 		}
@@ -188,9 +330,32 @@ list_boot_entries() {
 delete_boot_entry() {
 	bootnum=$1
 	if [ "$dry_run" -eq 1 ]; then
-		dry_run_log "efibootmgr --bootnum $bootnum --delete-bootnum"
+		efi_updated=1
+		dry_run_log "efibootmgr -b $bootnum -B"
+		if [ -z "$deleted_bootnums" ]; then
+			deleted_bootnums=$bootnum
+		else
+			deleted_bootnums="$deleted_bootnums,$bootnum"
+		fi
 	else
-		efibootmgr --bootnum "$bootnum" --delete-bootnum
+		echo "Deleting EFI entry: Boot$bootnum"
+		efibootmgr -q -b "$bootnum" -B
+		efi_updated=1
+		efi_state_cache=
+	fi
+}
+
+report_efi_status() {
+	if [ "$dry_run" -eq 1 ]; then
+		if [ "$efi_updated" -eq 1 ]; then
+			echo "EFI: would be updated"
+		else
+			echo "EFI: unchanged; no changes would be applied"
+		fi
+	elif [ "$efi_updated" -eq 1 ]; then
+		echo "EFI: updated"
+	else
+		echo "EFI: unchanged"
 	fi
 }
 
@@ -258,17 +423,22 @@ build_target() {
 				"$build_kernel" "$build_initrd" "$default_key" "$default_cert"
 		fi
 	fi
+	if [ "$dry_run" -ne 1 ] && [ -f "$build_signed" ]; then
+		rm -f "$build_unsigned"
+	fi
 }
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--signed-image=*)
 			signed_image=${1#--signed-image=}
+			signed_image_explicit=1
 			shift
 			;;
 		--signed-image)
 			[ "$#" -ge 2 ] || usage
 			signed_image=$2
+			signed_image_explicit=1
 			shift 2
 			;;
 		--model=*)
@@ -282,11 +452,15 @@ while [ "$#" -gt 0 ]; do
 			;;
 		--label=*)
 			boot_label=${1#--label=}
+			single_label_explicit=1
+			single_label=$boot_label
 			shift
 			;;
 		--label)
 			[ "$#" -ge 2 ] || usage
 			boot_label=$2
+			single_label_explicit=1
+			single_label=$boot_label
 			shift 2
 			;;
 		--loader-path=*)
@@ -380,12 +554,21 @@ esac
 ensure_disk_part
 
 if [ "$install_model" = "single" ]; then
-	[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
-	[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
-	[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+	if [ "$dry_run" -ne 1 ]; then
+		[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
+		[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
+		[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+	fi
 	resolve_pair || { echo "error: could not resolve kernel/initrd pair" >&2; exit 1; }
 	[ -f "$source_kernel" ] || { echo "error: kernel missing: $source_kernel" >&2; exit 1; }
 	[ -f "$source_initrd" ] || { echo "error: initrd missing: $source_initrd" >&2; exit 1; }
+	source_kernel_name=$(basename "$source_kernel")
+	if [ "$signed_image_explicit" -ne 1 ]; then
+		signed_image="$efi_dir/$source_kernel_name.efi"
+	fi
+	if [ "$single_label_explicit" -ne 1 ]; then
+		single_label=$source_kernel_name
+	fi
 	build_target "$source_kernel" "$source_initrd" "$signed_image"
 
 	if [ "$dry_run" -ne 1 ]; then
@@ -402,19 +585,25 @@ if [ "$install_model" = "single" ]; then
 		}
 	fi
 	loader_path=$(normalize_loader_path "$loader_path")
+	echo "Checking EFI entry: $single_label"
 	create_entry_if_missing "$single_label" "$loader_path"
+	set_entry_priority "$single_label" "$loader_path" "$managed_entry_num"
+	report_efi_status
+	echo "UKI install complete"
 	exit 0
 fi
 
 if [ "$install_model" = "dual" ]; then
-	[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
-	[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
-	[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+	if [ "$dry_run" -ne 1 ]; then
+		[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
+		[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
+		[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+	fi
 
 	current_path="$kernel_boot_dir/$dual_current_file"
 	old_path="$kernel_boot_dir/$dual_old_file"
-	current_signed="$efi_dir/$dual_current_file"
-	old_signed="$efi_dir/$dual_old_file"
+	current_signed="$efi_dir/$(basename "${dual_current_file%.efi}.efi")"
+	old_signed="$efi_dir/$(basename "${dual_old_file%.efi}.efi")"
 
 	if [ "${UKI_DUAL_CURRENT_INITRD_FILE+x}" = x ]; then
 		current_initrd="$kernel_boot_dir/$UKI_DUAL_CURRENT_INITRD_FILE"
@@ -439,50 +628,61 @@ if [ "$install_model" = "dual" ]; then
 		fi
 	fi
 
-	dual_current_loader=$(loader_for_esp_path "$efi_dir/$dual_current_file") || {
+	dual_current_loader=$(loader_for_esp_path "$current_signed") || {
 		echo "error: could not derive dual current loader path from UKI_EFI_DIR and UKI_DUAL_CURRENT_FILE" >&2
 		exit 1
 	}
-	dual_old_loader=$(loader_for_esp_path "$efi_dir/$dual_old_file") || {
+	dual_old_loader=$(loader_for_esp_path "$old_signed") || {
 		echo "error: could not derive dual old loader path from UKI_EFI_DIR and UKI_DUAL_OLD_FILE" >&2
 		exit 1
 	}
 	dual_current_loader=$(normalize_loader_path "$dual_current_loader")
 	dual_old_loader=$(normalize_loader_path "$dual_old_loader")
 
+	echo "Checking EFI dual entries"
 	if [ -f "$current_path" ]; then
+		managed_entry_num=
 		create_entry_if_missing "$dual_current_label" "$dual_current_loader"
+		dual_current_entry_num=$managed_entry_num
 	fi
 	if [ -f "$old_path" ]; then
+		managed_entry_num=
 		create_entry_if_missing "$dual_old_label" "$dual_old_loader"
+		dual_old_entry_num=$managed_entry_num
 	fi
+	set_entry_priority "$dual_current_label" "$dual_current_loader" "$dual_current_entry_num"
+	if [ -n "$dual_current_entry_num" ]; then
+		printf 'Kernel EFI mapping: vmlinuz -> Boot%s (%s)\n' "$dual_current_entry_num" "$dual_current_label"
+	fi
+	if [ -n "$dual_old_entry_num" ]; then
+		printf 'Kernel EFI mapping: vmlinuz.old -> Boot%s (%s)\n' "$dual_old_entry_num" "$dual_old_label"
+	fi
+	report_efi_status
+	echo "UKI install complete"
 	exit 0
 fi
 
-[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
-[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
-[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+if [ "$dry_run" -ne 1 ]; then
+	[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
+	[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
+	[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
+fi
 resolve_pair || { echo "error: could not resolve kernel/initrd pair" >&2; exit 1; }
 [ -f "$source_kernel" ] || { echo "error: kernel missing: $source_kernel" >&2; exit 1; }
 [ -f "$source_initrd" ] || { echo "error: initrd missing: $source_initrd" >&2; exit 1; }
-build_target "$source_kernel" "$source_initrd" "$signed_image"
-
-if [ "$dry_run" -ne 1 ]; then
-	[ -f "$signed_image" ] || {
-		echo "error: signed UKI not found: $signed_image" >&2
-		exit 1
-	}
-fi
 
 signed_dir=$(dirname "$signed_image")
-signed_file=$(basename "$signed_image")
-signed_base=${signed_file%.efi}
+source_kernel_name=$(basename "$source_kernel")
 timestamp=$(date +%Y%m%d-%H%M%S)
-rolling_image="$signed_dir/$signed_base-$timestamp.efi"
-if [ "$dry_run" -eq 1 ]; then
-	dry_run_log "cp -f $signed_image $rolling_image"
-else
-	cp -f "$signed_image" "$rolling_image"
+rolling_base=$source_kernel_name
+rolling_image="$signed_dir/$rolling_base-$timestamp.efi"
+build_target "$source_kernel" "$source_initrd" "$rolling_image"
+
+if [ "$dry_run" -ne 1 ]; then
+	[ -f "$rolling_image" ] || {
+		echo "error: signed UKI not found: $rolling_image" >&2
+		exit 1
+	}
 fi
 
 rolling_loader=$(loader_for_esp_path "$rolling_image") || {
@@ -490,8 +690,10 @@ rolling_loader=$(loader_for_esp_path "$rolling_image") || {
 	exit 1
 }
 rolling_loader=$(normalize_loader_path "$rolling_loader")
-rolling_label="$rolling_label_prefix $timestamp"
+rolling_label="$source_kernel_name $timestamp"
+echo "Checking EFI rolling entry: $rolling_label"
 create_entry_if_missing "$rolling_label" "$rolling_loader"
+set_entry_priority "$rolling_label" "$rolling_loader" "$managed_entry_num"
 
 if [ -n "$rolling_keep_count" ]; then
 	case "$rolling_keep_count" in
@@ -505,7 +707,7 @@ if [ -n "$rolling_keep_count" ]; then
 			;;
 	esac
 
-	managed_prefix="$signed_dir/$signed_base-"
+	managed_prefix="$signed_dir/$rolling_base-"
 	set -- "$managed_prefix"*.efi
 	if [ -e "$1" ]; then
 		old_files=$(ls -1 "$managed_prefix"*.efi 2>/dev/null | sort -r | awk "NR>$rolling_keep_count")
@@ -527,3 +729,6 @@ if [ -n "$rolling_keep_count" ]; then
 		done
 	fi
 fi
+
+report_efi_status
+echo "UKI install complete"

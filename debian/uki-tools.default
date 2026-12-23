@@ -16,13 +16,13 @@ UKI_ALLOW_EMERGENCY_SHELL=0
 # UKI_KERNEL_BOOT_DIR=/boot
 
 ## UEFI install model:
-#   single  - one persistent entry for linux-signed.efi
+#   single  - one persistent entry named from the source kernel image
 #   dual    - create entries for vmlinuz and vmlinuz.old when files exist
 #   rolling - create timestamped entries/files and optionally prune old ones
-# UKI_INSTALL_MODEL=single
+# UKI_INSTALL_MODEL=dual
 
 ## SINGLE mode settings
-# UKI_SINGLE_LABEL="Linux UKI"
+# UKI_SINGLE_LABEL="vmlinuz-<kernel-version>"
 
 ## Dual model defaults and overrides.
 # UKI_DUAL_CURRENT_LABEL="UKI Kernel Current"
@@ -33,5 +33,4 @@ UKI_ALLOW_EMERGENCY_SHELL=0
 # UKI_DUAL_OLD_INITRD_FILE=initrd.img.old
 
 ## Rolling model retention. Leave unset to disable cleanup.
-# UKI_ROLLING_LABEL_PREFIX="Linux UKI"
 # UKI_ROLLING_KEEP_COUNT=2
