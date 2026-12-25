@@ -2,7 +2,7 @@
 #   Set UKI_AUTO=1 to activate automatic hook-driven refresh on kernel updates.
 #   dual    - create entries for vmlinuz and vmlinuz.old when files exist
 #   rolling - create timestamped entries/files and optionally prune old ones
-# UKI_INSTALL_MODEL=dual
+# UKI_INSTALL_MODEL=rolling
 # UKI_AUTO=1
 
 # Persistent settings for automatic UKI rebuilds.
@@ -31,4 +31,4 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 # UKI_DUAL_OLD_INITRD_FILE=initrd.img.old
 
 ## Rolling model retention. Leave unset to disable cleanup.
-# UKI_ROLLING_KEEP_COUNT=2
+UKI_ROLLING_KEEP_COUNT=3

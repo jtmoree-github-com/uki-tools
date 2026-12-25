@@ -24,7 +24,7 @@ boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-dual}
+install_model=${UKI_INSTALL_MODEL:-rolling}
 dry_run=0
 managed_entry_num=
 deleted_bootnums=
@@ -80,7 +80,7 @@ boot_label=${UKI_BOOT_LABEL:-$distro_name}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-dual}
+install_model=${UKI_INSTALL_MODEL:-rolling}
 distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
 distro_name=${UKI_DISTRO_NAME:-$distro_name}
 distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
@@ -104,7 +104,7 @@ usage() {
 	echo "usage: $0 [options]" >&2
 	echo "options:" >&2
 	echo "  --signed-image=PATH          Signed UKI image path (default: \$UKI_EFI_DIR/<kernel-name>.efi)" >&2
-	echo "  --model=dual|rolling         UEFI entry model (default: dual)" >&2
+	echo "  --model=dual|rolling         UEFI entry model (default: rolling)" >&2
 	echo "  --label=TEXT                 EFI boot entry label prefix (default: distro name)" >&2
 	echo "  --loader-path=PATH           EFI loader path (default derived from signed image)" >&2
 	echo "  --disk=PATH                  EFI disk for boot entry (default resolved from /boot/efi)" >&2

@@ -97,7 +97,7 @@ UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
 UKI_AUTO=1                   # required to enable automatic hook refresh
-UKI_INSTALL_MODEL=dual        # dual | rolling
+UKI_INSTALL_MODEL=rolling     # dual | rolling
 UKI_EFI_DIR=/boot/efi/EFI/ubuntu
 UKI_DISTRO_TOKEN=ubuntu       # optional override for distro-derived defaults
 UKI_DISTRO_NAME=Ubuntu        # optional label prefix override
@@ -159,6 +159,15 @@ Using explicit key/cert paths:
 ```
 
 `uki-build.sh` accepts either positional kernel/initrd arguments or `--kernel`/`--initrd` options.
+
+## Bash completion
+
+Bash completion is installed for `uki-install.sh`, `uki-build.sh`, and
+`mok-manage.sh`. It completes long options, modes, lockdown values, kernel
+versions, and file paths.
+
+Completion bindings are registered for both command names and installed paths
+under `/usr/sbin/*.sh`.
 
 ## Notes
 
