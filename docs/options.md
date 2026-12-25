@@ -3,7 +3,6 @@
 ## Table of contents
 
 - [Model behavior](#model-behavior)
-  - [Single](#single)
   - [Dual](#dual)
   - [Rolling](#rolling)
 - [Hardened command-line defaults](#hardened-command-line-defaults)
@@ -17,29 +16,25 @@
 
 The location of images and labels in EFI are different based on the model chosen.
 
-- Single UKI: `$UKI_EFI_DIR/<source-kernel-name>.efi`
 - Dual UKIs: `$UKI_EFI_DIR/vmlinuz.efi` and `$UKI_EFI_DIR/vmlinuz.old.efi`
 - Rolling UKIs: `$UKI_EFI_DIR/<source-kernel-name>-<timestamp>.efi`
 
-### Single
-
-- One persistent EFI entry.
-- Signed UKI filename defaults to the source kernel basename with `.efi` (for example, `vmlinuz-7.3.0-15-generic.efi`).
-- Default label also follows the source kernel basename unless `UKI_SINGLE_LABEL` (or `--label`) is explicitly set.
-
 ### Dual
 
-- Always rebuilds current target (`vmlinuz` source kernel).
-- Rebuilds old target (`vmlinuz.old` source kernel) only when old signed UKI does not already exist.
+Creates and maintains two entries based on the two kernel symlinks used by most distros in /boot.   As the target kernels get rotated the efi images are rebuilt to match.
+
+- Always rebuilds two kernels from symlinks in /boot (`vmlinuz`, `vmlinuz.old` ).
 - Signed UKI targets are `vmlinuz.efi` and `vmlinuz.old.efi`.
-- Default EFI entry labels are distro-aware:
-  `<Distro> Kernel Current` and `<Distro> Kernel Old`.
-- Labels can be overridden with `UKI_DUAL_CURRENT_LABEL` and `UKI_DUAL_OLD_LABEL`.
+- EFI entry labels use the shared format:
+  `<LabelPrefix> <kernel-source-name>`.
 
 ### Rolling
 
-- Builds one signed UKI per run using source kernel name + timestamp: `vmlinuz-<version>-YYYYmmdd-HHMMSS.efi`.
-- EFI entry label includes distro name + kernel + timestamp.
+Builds one signed UKI per run and registers with UEFI with a new name.  Unlike the other two modes which modify working UEFI entries, this model always creates new entries and leaves the old entries up to the number configured.  This is the same model used for kernel updates in most Distros but applied to the EFI images.   **Keep in mind that multiple runs of the utilities may create duplicate kernel entries and expire known working entries.**
+
+- using source kernel name + timestamp: `vmlinuz-<version>-YYYYmmdd-HHMMSS.efi`.
+- EFI entry label uses the shared format with timestamp suffix:
+  `<LabelPrefix> <kernel-source-name> <timestamp>`.
 - Optional retention with `UKI_ROLLING_KEEP_COUNT`.
 
 For managed entries, `uki-install.sh` reconciles existing EFI entries by
@@ -55,14 +50,15 @@ and unrelated entries not unnecessarily discarded.
 `uki-install.sh` looks for the default signed UKI.
 If unset, the default is distro-aware:
 `/boot/efi/EFI/<distro-id>` from `/etc/os-release` `ID`.
+Default `LabelPrefix` is distro name from `/etc/os-release` `NAME`, and can be
+overridden with `UKI_BOOT_LABEL` or `--label`.
 
 When `UKI_ROLLING_KEEP_COUNT` is set in `rolling` mode, old EFI entries are
 deleted and their corresponding UKI files are removed.
 
-Dual-mode paths and labels are also configurable with:
+Dual-mode paths are configurable with:
 `UKI_KERNEL_BOOT_DIR`, `UKI_DUAL_CURRENT_FILE`, `UKI_DUAL_OLD_FILE`,
-`UKI_DUAL_CURRENT_INITRD_FILE`, `UKI_DUAL_OLD_INITRD_FILE`,
-`UKI_DUAL_CURRENT_LABEL`, and `UKI_DUAL_OLD_LABEL`.
+`UKI_DUAL_CURRENT_INITRD_FILE`, and `UKI_DUAL_OLD_INITRD_FILE`.
 
 ## Hardened command-line defaults
 

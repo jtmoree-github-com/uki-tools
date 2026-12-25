@@ -37,8 +37,6 @@ source_initrd=${UKI_SOURCE_INITRD:-}
 kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
 dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
-dual_current_label=${UKI_DUAL_CURRENT_LABEL:-$distro_name Kernel Current}
-dual_old_label=${UKI_DUAL_OLD_LABEL:-$distro_name Kernel Old}
 
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
@@ -47,11 +45,6 @@ lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
-single_label=${UKI_SINGLE_LABEL:-$boot_label}
-single_label_explicit=0
-if [ "${UKI_SINGLE_LABEL+x}" = x ]; then
-	single_label_explicit=1
-fi
 
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
@@ -59,8 +52,7 @@ for var in \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
-	UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
+	UKI_ROLLING_KEEP_COUNT
 do
 	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
 done
@@ -78,14 +70,13 @@ for var in \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
-	UKI_ROLLING_KEEP_COUNT UKI_SINGLE_LABEL
+	UKI_ROLLING_KEEP_COUNT
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
 done
 
 signed_image=${UKI_SIGNED_IMAGE:-}
-boot_label=${UKI_BOOT_LABEL:-UKI Direct}
+boot_label=${UKI_BOOT_LABEL:-$distro_name}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
@@ -100,8 +91,6 @@ source_initrd=${UKI_SOURCE_INITRD:-}
 kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
 dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
-dual_current_label=${UKI_DUAL_CURRENT_LABEL:-$distro_name Kernel Current}
-dual_old_label=${UKI_DUAL_OLD_LABEL:-$distro_name Kernel Old}
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
@@ -110,14 +99,13 @@ allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
-single_label=${UKI_SINGLE_LABEL:-$boot_label}
 
 usage() {
 	echo "usage: $0 [options]" >&2
 	echo "options:" >&2
 	echo "  --signed-image=PATH          Signed UKI image path (default: \$UKI_EFI_DIR/<kernel-name>.efi)" >&2
-	echo "  --model=single|dual|rolling  UEFI entry model (default: dual)" >&2
-	echo "  --label=TEXT                 EFI boot entry label (default: UKI Direct)" >&2
+	echo "  --model=dual|rolling         UEFI entry model (default: dual)" >&2
+	echo "  --label=TEXT                 EFI boot entry label prefix (default: distro name)" >&2
 	echo "  --loader-path=PATH           EFI loader path (default derived from signed image)" >&2
 	echo "  --disk=PATH                  EFI disk for boot entry (default resolved from /boot/efi)" >&2
 	echo "  --part=NUM                   EFI partition number (default resolved from /boot/efi)" >&2
@@ -144,6 +132,15 @@ normalize_loader_path() {
 
 canonical_loader() {
 	printf '%s' "$1" | sed 's#^[\\/]*#\\#; s#/#\\#g'
+}
+
+build_mode_label() {
+	kernel_name=$1
+	label="$boot_label $kernel_name"
+	if [ "${2:-}" != "" ]; then
+		label="$label $2"
+	fi
+	printf '%s\n' "$label"
 }
 
 loader_for_esp_path() {
@@ -472,15 +469,11 @@ while [ "$#" -gt 0 ]; do
 			;;
 		--label=*)
 			boot_label=${1#--label=}
-			single_label_explicit=1
-			single_label=$boot_label
 			shift
 			;;
 		--label)
 			[ "$#" -ge 2 ] || usage
 			boot_label=$2
-			single_label_explicit=1
-			single_label=$boot_label
 			shift 2
 			;;
 		--loader-path=*)
@@ -562,56 +555,16 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$install_model" in
-	single|dual|rolling)
+	dual|rolling)
 		;;
 	*)
 		echo "error: invalid install model: $install_model" >&2
-		echo "hint: use single, dual, or rolling" >&2
+		echo "hint: use dual or rolling" >&2
 		exit 1
 		;;
 esac
 
 ensure_disk_part
-
-if [ "$install_model" = "single" ]; then
-	if [ "$dry_run" -ne 1 ]; then
-		[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
-		[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
-		[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
-	fi
-	resolve_pair || { echo "error: could not resolve kernel/initrd pair" >&2; exit 1; }
-	[ -f "$source_kernel" ] || { echo "error: kernel missing: $source_kernel" >&2; exit 1; }
-	[ -f "$source_initrd" ] || { echo "error: initrd missing: $source_initrd" >&2; exit 1; }
-	source_kernel_name=$(basename "$source_kernel")
-	if [ "$signed_image_explicit" -ne 1 ]; then
-		signed_image="$efi_dir/$source_kernel_name.efi"
-	fi
-	if [ "$single_label_explicit" -ne 1 ]; then
-		single_label=$source_kernel_name
-	fi
-	build_target "$source_kernel" "$source_initrd" "$signed_image"
-
-	if [ "$dry_run" -ne 1 ]; then
-		[ -f "$signed_image" ] || {
-			echo "error: signed UKI not found: $signed_image" >&2
-			exit 1
-		}
-	fi
-
-	if [ -z "$loader_path" ]; then
-		loader_path=$(loader_for_esp_path "$signed_image") || {
-			echo "error: loader path is required for signed image outside /boot/efi: $signed_image" >&2
-			exit 1
-		}
-	fi
-	loader_path=$(normalize_loader_path "$loader_path")
-	echo "Checking EFI entry: $single_label"
-	create_entry_if_missing "$single_label" "$loader_path"
-	set_entry_priority "$single_label" "$loader_path" "$managed_entry_num"
-	report_efi_status
-	echo "UKI install complete"
-	exit 0
-fi
 
 if [ "$install_model" = "dual" ]; then
 	if [ "$dry_run" -ne 1 ]; then
@@ -643,9 +596,7 @@ if [ "$install_model" = "dual" ]; then
 	build_target "$current_path" "$current_initrd" "$current_signed"
 
 	if [ -f "$old_path" ] && [ -f "$old_initrd" ]; then
-		if [ ! -f "$old_signed" ]; then
-			build_target "$old_path" "$old_initrd" "$old_signed"
-		fi
+		build_target "$old_path" "$old_initrd" "$old_signed"
 	fi
 
 	dual_current_loader=$(loader_for_esp_path "$current_signed") || {
@@ -658,6 +609,8 @@ if [ "$install_model" = "dual" ]; then
 	}
 	dual_current_loader=$(normalize_loader_path "$dual_current_loader")
 	dual_old_loader=$(normalize_loader_path "$dual_old_loader")
+	dual_current_label=$(build_mode_label "$(basename "$dual_current_file")")
+	dual_old_label=$(build_mode_label "$(basename "$dual_old_file")")
 
 	echo "Checking EFI dual entries"
 	if [ -f "$current_path" ]; then
@@ -710,7 +663,7 @@ rolling_loader=$(loader_for_esp_path "$rolling_image") || {
 	exit 1
 }
 rolling_loader=$(normalize_loader_path "$rolling_loader")
-rolling_label="$distro_name $source_kernel_name $timestamp"
+rolling_label=$(build_mode_label "$source_kernel_name" "$timestamp")
 echo "Checking EFI rolling entry: $rolling_label"
 create_entry_if_missing "$rolling_label" "$rolling_loader"
 set_entry_priority "$rolling_label" "$rolling_loader" "$managed_entry_num"
@@ -728,9 +681,17 @@ if [ -n "$rolling_keep_count" ]; then
 	esac
 
 	managed_prefix="$signed_dir/$rolling_base-"
-	set -- "$managed_prefix"*.efi
-	if [ -e "$1" ]; then
-		old_files=$(ls -1 "$managed_prefix"*.efi 2>/dev/null | sort -r | awk "NR>$rolling_keep_count")
+	managed_files=$(ls -1 "$managed_prefix"*.efi 2>/dev/null | sort -r || true)
+	if [ "$dry_run" -eq 1 ]; then
+		dry_run_log "rolling cleanup keep-count=$rolling_keep_count for $rolling_base"
+		managed_files=$(printf '%s\n%s\n' "$rolling_image" "$managed_files" | awk 'NF && !seen[$0]++')
+	fi
+	old_files=$(printf '%s\n' "$managed_files" | awk -v keep="$rolling_keep_count" 'NF { n++; if (n > keep) print }')
+	if [ -z "$old_files" ]; then
+		if [ "$dry_run" -eq 1 ]; then
+			dry_run_log "rolling cleanup: no expirations"
+		fi
+	else
 		for old_file in $old_files; do
 			[ "$old_file" = "$rolling_image" ] && continue
 			old_loader=$(loader_for_esp_path "$old_file") || continue

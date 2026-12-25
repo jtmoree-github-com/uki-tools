@@ -97,17 +97,17 @@ UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
 UKI_AUTO=1                   # required to enable automatic hook refresh
-UKI_INSTALL_MODEL=dual        # single | dual | rolling
+UKI_INSTALL_MODEL=dual        # dual | rolling
 UKI_EFI_DIR=/boot/efi/EFI/ubuntu
 UKI_DISTRO_TOKEN=ubuntu       # optional override for distro-derived defaults
 UKI_DISTRO_NAME=Ubuntu        # optional label prefix override
-UKI_SINGLE_LABEL="vmlinuz-<kernel-version>" # single mode; leave unset to use kernel image name
 UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
 ```
 
 If `UKI_EFI_DIR` is unset, the default is distro-aware:
 `/boot/efi/EFI/<distro-id>` (from `/etc/os-release` `ID`).
-Dual and rolling labels also include distro name by default.
+Dual and rolling labels use `<label-prefix> <kernel-source-name>` by default
+(`rolling` also appends timestamp). The default label prefix is distro name.
 
 ### Automatic refresh on updates
 
