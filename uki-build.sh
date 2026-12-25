@@ -63,7 +63,21 @@ if [ "$key_dir_override_set" -eq 1 ]; then
 	MOK_KEY_DIR=$key_dir_override
 fi
 
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
+distro_token=linux
+if [ -r /etc/os-release ]; then
+	. /etc/os-release
+	if [ -n "${ID:-}" ]; then
+		distro_token=$ID
+	elif [ -n "${ID_LIKE:-}" ]; then
+		set -- $ID_LIKE
+		[ "$#" -gt 0 ] && distro_token=$1
+	fi
+fi
+distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
+distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+[ -n "$distro_token" ] || distro_token=linux
+
+efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
 img=${UKI_UNSIGNED_IMAGE:-$efi_dir/linux-unsigned.efi}
 simg=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 

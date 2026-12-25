@@ -6,6 +6,20 @@ signed_image_explicit=0
 if [ "${UKI_SIGNED_IMAGE+x}" = x ]; then
 	signed_image_explicit=1
 fi
+distro_token=linux
+distro_name=Linux
+if [ -r /etc/os-release ]; then
+	. /etc/os-release
+	if [ -n "${ID:-}" ]; then
+		distro_token=$ID
+	elif [ -n "${ID_LIKE:-}" ]; then
+		set -- $ID_LIKE
+		[ "$#" -gt 0 ] && distro_token=$1
+	fi
+	[ -n "${NAME:-}" ] && distro_name=$NAME
+fi
+distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+[ -n "$distro_token" ] || distro_token=linux
 boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
@@ -23,8 +37,8 @@ source_initrd=${UKI_SOURCE_INITRD:-}
 kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
 dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
-dual_current_label=${UKI_DUAL_CURRENT_LABEL:-UKI Kernel Current}
-dual_old_label=${UKI_DUAL_OLD_LABEL:-UKI Kernel Old}
+dual_current_label=${UKI_DUAL_CURRENT_LABEL:-$distro_name Kernel Current}
+dual_old_label=${UKI_DUAL_OLD_LABEL:-$distro_name Kernel Old}
 
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
@@ -42,6 +56,7 @@ fi
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
+	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
 	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
@@ -60,6 +75,7 @@ fi
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
+	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
 	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
 	UKI_DUAL_CURRENT_LABEL UKI_DUAL_OLD_LABEL \
@@ -74,21 +90,25 @@ loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
 install_model=${UKI_INSTALL_MODEL:-dual}
+distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
+distro_name=${UKI_DISTRO_NAME:-$distro_name}
+distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
+[ -n "$distro_token" ] || distro_token=linux
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
 kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
 dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
 dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
-dual_current_label=${UKI_DUAL_CURRENT_LABEL:-UKI Kernel Current}
-dual_old_label=${UKI_DUAL_OLD_LABEL:-UKI Kernel Old}
+dual_current_label=${UKI_DUAL_CURRENT_LABEL:-$distro_name Kernel Current}
+dual_old_label=${UKI_DUAL_OLD_LABEL:-$distro_name Kernel Old}
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI}
+efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 single_label=${UKI_SINGLE_LABEL:-$boot_label}
 
@@ -690,7 +710,7 @@ rolling_loader=$(loader_for_esp_path "$rolling_image") || {
 	exit 1
 }
 rolling_loader=$(normalize_loader_path "$rolling_loader")
-rolling_label="$source_kernel_name $timestamp"
+rolling_label="$distro_name $source_kernel_name $timestamp"
 echo "Checking EFI rolling entry: $rolling_label"
 create_entry_if_missing "$rolling_label" "$rolling_loader"
 set_entry_priority "$rolling_label" "$rolling_loader" "$managed_entry_num"

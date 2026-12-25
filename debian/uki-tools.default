@@ -1,3 +1,11 @@
+## UEFI model:
+#   Set UKI_AUTO=1 to activate automatic hook-driven refresh on kernel updates.
+#   single  - one persistent entry named from the source kernel image
+#   dual    - create entries for vmlinuz and vmlinuz.old when files exist
+#   rolling - create timestamped entries/files and optionally prune old ones
+# UKI_INSTALL_MODEL=dual
+# UKI_AUTO=1
+
 # Persistent settings for automatic UKI rebuilds.
 # Valid lockdown modes: none, integrity, confidentiality
 UKI_LOCKDOWN_MODE=confidentiality
@@ -6,27 +14,23 @@ UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
 
 # Override signing material paths for systems using non-default locations.
-# MOK_KEY_PATH=/root/secureboot-keys/MOK.key
-# MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
+MOK_KEY_PATH=/root/secureboot-keys/MOK.key
+MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 
 # Override build/install utility paths when needed.
 # UKI_BUILD_BIN=/usr/sbin/uki-build.sh
 # UKI_INSTALL_BIN=/usr/sbin/uki-install.sh
-# UKI_EFI_DIR=/boot/efi/EFI
+# UKI_DISTRO_TOKEN=ubuntu
+# UKI_DISTRO_NAME=Ubuntu
+# UKI_EFI_DIR=/boot/efi/EFI/<distro-id>
 # UKI_KERNEL_BOOT_DIR=/boot
-
-## UEFI install model:
-#   single  - one persistent entry named from the source kernel image
-#   dual    - create entries for vmlinuz and vmlinuz.old when files exist
-#   rolling - create timestamped entries/files and optionally prune old ones
-# UKI_INSTALL_MODEL=dual
 
 ## SINGLE mode settings
 # UKI_SINGLE_LABEL="vmlinuz-<kernel-version>"
 
 ## Dual model defaults and overrides.
-# UKI_DUAL_CURRENT_LABEL="UKI Kernel Current"
-# UKI_DUAL_OLD_LABEL="UKI Kernel Old"
+# UKI_DUAL_CURRENT_LABEL="<Distro> Kernel Current"
+# UKI_DUAL_OLD_LABEL="<Distro> Kernel Old"
 # UKI_DUAL_CURRENT_FILE=vmlinuz
 # UKI_DUAL_OLD_FILE=vmlinuz.old
 # UKI_DUAL_CURRENT_INITRD_FILE=initrd.img

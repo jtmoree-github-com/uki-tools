@@ -13,8 +13,10 @@ if [ "${UKI_LOCK_FILE+x}" = x ]; then
 	lock_override=$UKI_LOCK_FILE
 fi
 
-if [ -r /etc/default/uki-tools ]; then
-	. /etc/default/uki-tools
+config_file=/etc/default/uki-tools
+hooks_enabled=0
+if [ -r "$config_file" ]; then
+	. "$config_file"
 fi
 
 if [ "$install_override_set" -eq 1 ]; then
@@ -30,6 +32,15 @@ lock_file=${UKI_LOCK_FILE:-/run/lock/luks-root-smartcard-uki.lock}
 kver=${1:-}
 kernel=${2:-}
 initrd=${3:-}
+
+if [ "${UKI_AUTO:-0}" = "1" ]; then
+	hooks_enabled=1
+fi
+
+if [ "$hooks_enabled" -ne 1 ]; then
+	echo "uki-refresh: UKI_AUTO is not 1 in $config_file, skipping" >&2
+	exit 0
+fi
 
 [ -x "$ukiinstall" ] || { echo "uki-refresh: UKI install script not found: $ukiinstall" >&2; exit 0; }
 
