@@ -19,6 +19,8 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 # Override build/install utility paths when needed.
 # UKI_BUILD_BIN=/usr/sbin/uki-build.sh
 # UKI_INSTALL_BIN=/usr/sbin/uki-install.sh
+# UKI_LOCK_FILE=/run/lock/uki-tools.lock
+# UKI_REFRESH_ALL_KVERS=0
 # UKI_DISTRO_TOKEN=ubuntu
 # UKI_DISTRO_NAME=Ubuntu
 # UKI_EFI_DIR=/boot/efi/EFI/<distro-id>

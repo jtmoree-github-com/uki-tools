@@ -680,10 +680,18 @@ if [ -n "$rolling_keep_count" ]; then
 			;;
 	esac
 
-	managed_prefix="$signed_dir/$rolling_base-"
-	managed_files=$(ls -1 "$managed_prefix"*.efi 2>/dev/null | sort -r || true)
+	managed_files=$(
+		ls -1 "$signed_dir"/*.efi 2>/dev/null | \
+			awk '
+				/-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]\.efi$/ {
+					file = $0
+					ts = substr(file, length(file) - 18, 15)
+					print ts "|" file
+				}
+			' | sort -r | cut -d'|' -f2- || true
+	)
 	if [ "$dry_run" -eq 1 ]; then
-		dry_run_log "rolling cleanup keep-count=$rolling_keep_count for $rolling_base"
+		dry_run_log "rolling cleanup keep-count=$rolling_keep_count across timestamped rolling EFI images"
 		managed_files=$(printf '%s\n%s\n' "$rolling_image" "$managed_files" | awk 'NF && !seen[$0]++')
 	fi
 	old_files=$(printf '%s\n' "$managed_files" | awk -v keep="$rolling_keep_count" 'NF { n++; if (n > keep) print }')
@@ -696,9 +704,10 @@ if [ -n "$rolling_keep_count" ]; then
 			[ "$old_file" = "$rolling_image" ] && continue
 			old_loader=$(loader_for_esp_path "$old_file") || continue
 			old_loader=$(normalize_loader_path "$old_loader")
+			canon_old_loader=$(canonical_loader "$old_loader")
 
 			list_boot_entries | while IFS='|' read -r num label loader; do
-				if [ "$loader" = "$old_loader" ]; then
+				if [ "$(canonical_loader "$loader")" = "$canon_old_loader" ]; then
 					delete_boot_entry "$num"
 				fi
 			done

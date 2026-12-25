@@ -54,7 +54,8 @@ Default `LabelPrefix` is distro name from `/etc/os-release` `NAME`, and can be
 overridden with `UKI_BOOT_LABEL` or `--label`.
 
 When `UKI_ROLLING_KEEP_COUNT` is set in `rolling` mode, old EFI entries are
-deleted and their corresponding UKI files are removed.
+deleted and their corresponding timestamped rolling UKI files are removed
+across all kernel versions in `UKI_EFI_DIR`.
 
 Dual-mode paths are configurable with:
 `UKI_KERNEL_BOOT_DIR`, `UKI_DUAL_CURRENT_FILE`, `UKI_DUAL_OLD_FILE`,
@@ -94,7 +95,12 @@ before adding the selected hardened values.
 - Hook refresh is active only when `UKI_AUTO=1` is set in `/etc/default/uki-tools`.
 - If `UKI_AUTO` is unset or not `1`, hooks skip UKI workflow.
 - Refresh calls `uki-install.sh` and passes kernel/initrd context from hooks.
-- A lock file prevents concurrent refresh runs.
+- A lock file prevents concurrent refresh runs (default: `/run/lock/uki-tools.lock`,
+  override with `UKI_LOCK_FILE`).
+- By default, hook-triggered refresh only processes the default boot kernel
+  (`/boot/vmlinuz` target) to avoid `-k all` reordering side effects.
+  Aggregate hook invocations with `kver=all` are skipped by default so that rebuilding all does not negatively affect EFI entries.
+  Set `UKI_REFRESH_ALL_KVERS=1` to process every kernel version from hooks.
 
 ## Kernel and initrd selection order
 

@@ -27,11 +27,12 @@ if [ "$lock_override_set" -eq 1 ]; then
 fi
 
 ukiinstall=${UKI_INSTALL_BIN:-/usr/sbin/uki-install.sh}
-lock_file=${UKI_LOCK_FILE:-/run/lock/luks-root-smartcard-uki.lock}
+lock_file=${UKI_LOCK_FILE:-/run/lock/uki-tools.lock}
 
 kver=${1:-}
 kernel=${2:-}
 initrd=${3:-}
+refresh_all_kvers=${UKI_REFRESH_ALL_KVERS:-0}
 
 if [ "${UKI_AUTO:-0}" = "1" ]; then
 	hooks_enabled=1
@@ -43,6 +44,32 @@ if [ "$hooks_enabled" -ne 1 ]; then
 fi
 
 [ -x "$ukiinstall" ] || { echo "uki-refresh: UKI install script not found: $ukiinstall" >&2; exit 0; }
+
+if [ "$refresh_all_kvers" != "1" ]; then
+	default_kernel=$(readlink -f /boot/vmlinuz 2>/dev/null || true)
+	default_initrd=$(readlink -f /boot/initrd.img 2>/dev/null || true)
+
+	case "$kver" in
+		'')
+			;;
+		all)
+			echo "uki-refresh: skipping aggregate kver=all hook invocation (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+			exit 0
+			;;
+		*)
+			target_kernel=$(readlink -f "/boot/vmlinuz-$kver" 2>/dev/null || true)
+			target_initrd=$(readlink -f "/boot/initrd.img-$kver" 2>/dev/null || true)
+			if [ -n "$default_kernel" ] && [ -n "$target_kernel" ] && [ "$target_kernel" != "$default_kernel" ]; then
+				echo "uki-refresh: skipping non-default kernel $kver (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+				exit 0
+			fi
+			if [ -n "$default_initrd" ] && [ -n "$target_initrd" ] && [ "$target_initrd" != "$default_initrd" ]; then
+				echo "uki-refresh: skipping non-default initrd $kver (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+				exit 0
+			fi
+			;;
+	esac
+fi
 
 mkdir -p "$(dirname "$lock_file")"
 exec 9>"$lock_file"

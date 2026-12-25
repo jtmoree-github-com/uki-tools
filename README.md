@@ -96,12 +96,8 @@ Preview actions without changing files or EFI NVRAM:
 UEFI install behavior is controlled by `/etc/default/uki-tools`:
 
 ```bash
-UKI_AUTO=1                   # required to enable automatic hook refresh
 UKI_INSTALL_MODEL=rolling     # dual | rolling
 UKI_EFI_DIR=/boot/efi/EFI/ubuntu
-UKI_DISTRO_TOKEN=ubuntu       # optional override for distro-derived defaults
-UKI_DISTRO_NAME=Ubuntu        # optional label prefix override
-UKI_ROLLING_KEEP_COUNT=5      # rolling only; unset means no cleanup
 ```
 
 If `UKI_EFI_DIR` is unset, the default is distro-aware:
@@ -121,15 +117,16 @@ The hooks call `uki-refresh.sh`, which:
 - uses a lock file to avoid concurrent rebuild races
 - calls `uki-install.sh` (which applies the configured mode and runs builds as needed)
 - skips entirely unless `UKI_AUTO=1` is set in `/etc/default/uki-tools`
+- processes only the default boot kernel by default; set
+  `UKI_REFRESH_ALL_KVERS=1` to process all kernel versions during hook runs
 
 Automatic rebuild settings are persisted in
 `/etc/default/uki-tools`:
 
 ```bash
+UKI_AUTO=1                   # required to enable automatic hook refresh
 UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
-MOK_KEY_PATH=/root/secureboot-keys/MOK.key
-MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 ```
 
 Valid lockdown modes are `none`, `integrity`, and `confidentiality`.

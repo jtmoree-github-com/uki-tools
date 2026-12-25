@@ -2,8 +2,8 @@ uki-build.sh usr/sbin/
 uki-install.sh usr/sbin/
 mok-manage.sh usr/sbin/
 uki-refresh.sh usr/sbin/
-kernel-postinst-uki etc/kernel/postinst.d/zz-uki-tools
-initramfs-post-update-uki etc/initramfs/post-update.d/zz-uki-tools
+kernel-postinst-uki etc/kernel/postinst.d/
+initramfs-post-update-uki etc/initramfs/post-update.d/
 README.md usr/share/doc/uki-tools/
 bash-completion/uki-install.sh usr/share/bash-completion/completions/
 bash-completion/uki-build.sh usr/share/bash-completion/completions/
