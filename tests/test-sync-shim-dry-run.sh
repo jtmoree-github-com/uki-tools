@@ -51,7 +51,7 @@ output="$(
 	UKI_DISTRO_NAME="Fedora Linux" \
 	UKI_BOOT_LABEL="Fedora Linux" \
 	UKI_EFI_DIR="/boot/efi/EFI/fedora" \
-	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 2>&1
+	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 --include-shim 2>&1
 )"
 
 if printf '%s\n' "$output" | grep -Fq 'efibootmgr -b 0001 -B'; then
@@ -60,6 +60,30 @@ if printf '%s\n' "$output" | grep -Fq 'efibootmgr -b 0001 -B'; then
 fi
 if ! printf '%s\n' "$output" | grep -Fq 'efibootmgr -o 0002,0001'; then
 	echo "FAIL: sync did not stage shim entry to the end of BootOrder" >&2
+	exit 1
+fi
+
+output_default="$(
+	PATH="$stub_dir:$PATH" \
+	UKI_KERNEL_PAIR_LIB="$KERNEL_PAIR_LIB" \
+	UKI_KERNEL_CANDIDATES="$boot_dir/vmlinuz-__KVER__" \
+	UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
+	UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
+	UKI_SHIM_LOADER_PATH="/boot/efi/EFI/fedora/shimx64.efi" \
+	UKI_DISTRO_TOKEN="fedora" \
+	UKI_DISTRO_NAME="Fedora Linux" \
+	UKI_BOOT_LABEL="Fedora Linux" \
+	UKI_EFI_DIR="/boot/efi/EFI/fedora" \
+	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 2>&1
+)"
+
+if printf '%s\n' "$output_default" | grep -Fq '(shim)'; then
+	echo "FAIL: sync managed shim entry without --include-shim" >&2
+	exit 1
+fi
+
+if printf '%s\n' "$output_default" | grep -Eq 'efibootmgr --create .*\\(shim\\)|efibootmgr -o .*0001'; then
+	echo "FAIL: sync touched shim create/order without --include-shim" >&2
 	exit 1
 fi
 
@@ -75,7 +99,7 @@ output_no_shim="$(
 	UKI_DISTRO_NAME="Fedora Linux" \
 	UKI_BOOT_LABEL="Fedora Linux" \
 	UKI_EFI_DIR="/boot/efi/EFI/fedora" \
-	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 2>&1
+	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 --include-shim 2>&1
 )"
 
 if ! printf '%s\n' "$output_no_shim" | grep -Fq 'Fedora Linux (shim)'; then

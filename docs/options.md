@@ -47,11 +47,12 @@ protects the newly installed UKI and any UKIs associated with the currently
 running kernel. As a result, more than `UKI_ROLLING_KEEP_COUNT` files may be
 retained.
 
-In `sync` mode, `uki-sync.sh` checks for a distro shim loader under the distro
+In `sync` mode, shim handling is gated behind `--include-shim`. When that
+option is set, `uki-sync.sh` checks for a distro shim loader under the distro
 EFI directory and creates a separate entry labeled `<label-prefix> (shim)` when
 that exact shim entry does not already exist. Sync mode never deletes shim
-entries; shim lifecycle remains user-managed. Sync keeps shim entries at the
-end of `BootOrder` so UKI entries stay ahead of shim.
+entries; shim lifecycle remains user-managed. With `--include-shim`, sync keeps
+shim entries at the end of `BootOrder` so UKI entries stay ahead of shim.
 
 Once UKI boot is confirmed working, deleting the shim entry can harden the
 system so firmware only boots your managed UKI entries and not shim-mediated

@@ -21,6 +21,7 @@ boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
 dry_run=0
+include_shim=0
 managed_entry_num=
 shim_entry_num=
 deleted_bootnums=
@@ -98,6 +99,7 @@ usage() {
 	echo "  --label=TEXT                 EFI boot entry label prefix (default: distro name)" >&2
 	echo "  --disk=PATH                  EFI disk for boot entry (default resolved from /boot/efi)" >&2
 	echo "  --part=NUM                   EFI partition number (default resolved from /boot/efi)" >&2
+	echo "  --include-shim               Create/manage a '<label> (shim)' entry and keep it last" >&2
 	echo "  --dry-run                    Show actions without changing files/NVRAM" >&2
 	exit 1
 }
@@ -474,6 +476,10 @@ while [ "$#" -gt 0 ]; do
 			dry_run=1
 			shift
 			;;
+		--include-shim)
+			include_shim=1
+			shift
+			;;
 		*)
 			echo "error: unknown argument: $1" >&2
 			usage
@@ -535,12 +541,14 @@ if [ -n "$expected_priority_label" ] && [ -n "$expected_priority_loader" ]; then
 	set_entry_priority "$expected_priority_label" "$expected_priority_loader"
 fi
 
-shim_loader=$(find_shim_loader || true)
-if [ -n "$shim_loader" ]; then
-	shim_loader=$(normalize_loader_path "$shim_loader")
-	shim_label=$(build_shim_label)
-	create_shim_entry_if_missing "$shim_label" "$shim_loader"
-	set_entry_last_by_num "$shim_entry_num"
+if [ "$include_shim" -eq 1 ]; then
+	shim_loader=$(find_shim_loader || true)
+	if [ -n "$shim_loader" ]; then
+		shim_loader=$(normalize_loader_path "$shim_loader")
+		shim_label=$(build_shim_label)
+		create_shim_entry_if_missing "$shim_label" "$shim_loader"
+		set_entry_last_by_num "$shim_entry_num"
+	fi
 fi
 
 canon_expected_loaders=$(printf '%s\n' "$expected_loaders" | sed '/^$/d')

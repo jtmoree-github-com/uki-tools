@@ -29,7 +29,7 @@ _uki_sync()
 			;;
 		--*)
 			COMPREPLY=( $(compgen -W \
-				"--label --disk --part --dry-run" \
+				"--label --disk --part --include-shim --dry-run" \
 				-- "$cur") )
 			return
 			;;
