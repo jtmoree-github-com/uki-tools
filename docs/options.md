@@ -4,6 +4,7 @@
 
 - [Model behavior](#model-behavior)
 - [EFI naming and retention](#efi-naming-and-retention)
+- [Rolling marker mode](#rolling-marker-mode)
 - [Commands](#commands)
 - [Hardened command-line defaults](#hardened-command-line-defaults)
 - [Hook activation and refresh behavior](#hook-activation-and-refresh-behavior)
@@ -18,7 +19,7 @@
 `UKI_INSTALL_MODEL` controls refresh dispatch:
 
 - `sync`: reconcile UKIs for all currently resolvable kernels
-- `rolling`: build/register a latest-kernel timestamped UKI entry
+- `rolling`: build/register a latest-kernel rolling UKI entry
 
 `uki-refresh.sh` dispatches to:
 
@@ -36,11 +37,40 @@ overridden with `UKI_BOOT_LABEL` or `--label`.
 
 - `sync` images are deterministic per kernel version:
   `vmlinuz-<kver>.efi`
-- `rolling` images are timestamped:
-  `vmlinuz-<kver>-YYYYmmdd-HHMMSS.efi`
+- `rolling` images use a marker suffix:
+  `vmlinuz-<kver>-<marker>.efi`
 
 In `rolling` mode, `UKI_ROLLING_KEEP_COUNT` controls retention. Old managed EFI
-entries are removed and their timestamped rolling UKI files are pruned.
+entries are removed and older rolling UKI files are pruned.
+The count is a normal retention limit, not a hard maximum: cleanup always
+protects the newly installed UKI and any UKIs associated with the currently
+running kernel. As a result, more than `UKI_ROLLING_KEEP_COUNT` files may be
+retained.
+
+In `sync` mode, `uki-sync.sh` checks for a distro shim loader under the distro
+EFI directory and creates a separate entry labeled `<label-prefix> (shim)` when
+that exact shim entry does not already exist. Sync mode never deletes shim
+entries; shim lifecycle remains user-managed. Sync keeps shim entries at the
+end of `BootOrder` so UKI entries stay ahead of shim.
+
+Once UKI boot is confirmed working, deleting the shim entry can harden the
+system so firmware only boots your managed UKI entries and not shim-mediated
+fallback paths.
+
+## Rolling marker mode
+
+`UKI_ROLLING_MARKER_MODE` controls the marker appended to rolling filenames and
+labels:
+
+- `counter` (default): integer counter per kernel label
+- `timestamp`: `YYYYmmdd-HHMMSS`
+
+With `counter`, each kernel label starts at `1`, then increments (`2`, `3`, …)
+each time that same kernel label is built again.
+If timestamp-mode files already exist for the same kernel label, they are
+ignored for counter progression.
+To avoid carrying over legacy high numeric markers, counter progression begins
+only after a `...-1.efi` marker exists for that kernel label.
 
 ## Commands
 
@@ -48,7 +78,7 @@ entries are removed and their timestamped rolling UKI files are pruned.
   Sync workflow for first-time setup and full reconciliation.
 
 - `uki-rolling.sh`  
-  Rolling workflow that creates timestamped entries/files.
+  Rolling workflow that creates new entries/files and potentially removes oldest.
 
 - `uki-build.sh`  
   Build/sign implementation used by both workflows.
@@ -105,8 +135,8 @@ Selection order:
 
 - Explicit `--kernel`/`--initrd`
 - Otherwise `--kver`
-- Otherwise resolver default pair
-- Otherwise latest matching pair
+- Otherwise the kernel reported by `uname -r`
+- Otherwise latest matching pair, ordered by kernel file modification time
 
 Rescue kernels are fallback candidates and do not take precedence over non-rescue kernels when both are available.
 
@@ -142,6 +172,8 @@ You can provide key/cert via:
 - `UKI_LOCK_FILE=/run/lock/uki-tools.lock`
 - `UKI_EFI_DIR=/boot/efi/EFI/<distro-id>`
 - `UKI_ROLLING_KEEP_COUNT=<n>`
+- `UKI_ROLLING_MARKER_MODE=timestamp|counter`
+- `UKI_SHIM_LOADER_PATH=/boot/efi/EFI/<distro-id>/shimx64.efi`
 - `MOK_KEY_PATH=...`
 - `MOK_CERT_PATH=...`
 - `UKI_KERNEL_CANDIDATES=...`

@@ -31,6 +31,10 @@ _uki_rolling()
 		--label|--part|--keep-count)
 			return
 			;;
+		--marker-mode)
+			COMPREPLY=( $(compgen -W "timestamp counter" -- "$cur") )
+			return
+			;;
 	esac
 
 	case "$cur" in
@@ -47,7 +51,7 @@ _uki_rolling()
 			;;
 		--*)
 			COMPREPLY=( $(compgen -W \
-				"--signed-image --label --loader-path --disk --part --kernel --initrd --kver --keep-count --dry-run" \
+				"--signed-image --label --loader-path --disk --part --kernel --initrd --kver --keep-count --marker-mode --dry-run" \
 				-- "$cur") )
 			return
 			;;

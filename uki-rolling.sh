@@ -40,13 +40,15 @@ lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
+rolling_marker_mode=${UKI_ROLLING_MARKER_MODE:-counter}
 
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_LOADER_PATH UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
-	UKI_ROLLING_KEEP_COUNT UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
+	UKI_ROLLING_KEEP_COUNT UKI_ROLLING_MARKER_MODE \
+	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
 done
@@ -63,7 +65,8 @@ for var in \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
-	UKI_ROLLING_KEEP_COUNT UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
+	UKI_ROLLING_KEEP_COUNT UKI_ROLLING_MARKER_MODE \
+	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
 done
@@ -86,6 +89,7 @@ default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
+rolling_marker_mode=${UKI_ROLLING_MARKER_MODE:-counter}
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 
@@ -119,6 +123,7 @@ usage() {
 	echo "  --initrd=PATH                Build initrd override for this run" >&2
 	echo "  --kver=VERSION               Build kernel version hint for this run" >&2
 	echo "  --keep-count=N               Rolling mode keep count (default: unset = no cleanup)" >&2
+	echo "  --marker-mode=MODE           Rolling marker mode: timestamp or counter (default: counter)" >&2
 	echo "  --dry-run                    Show actions without changing files/NVRAM" >&2
 	exit 1
 }
@@ -396,13 +401,53 @@ resolve_pair() {
 		fi
 	fi
 
-	pair="$(uki_find_default_pair || true)"
+	running_kver=$(uname -r 2>/dev/null || true)
+	pair=""
+	if [ -n "$running_kver" ]; then
+		pair="$(uki_resolve_pair_for_kver "$running_kver" || true)"
+	fi
 	if [ -z "$pair" ]; then
 		pair="$(uki_find_latest_pair || true)"
 	fi
 	[ -n "$pair" ] || return 1
 	source_kernel=$(printf '%s\n' "$pair" | sed -n '1p')
 	source_initrd=$(printf '%s\n' "$pair" | sed -n '2p')
+}
+
+next_counter_marker() {
+	counter_dir=$1
+	counter_kernel_name=$2
+	max_counter=0
+	seen_counter_one=0
+	for file in "$counter_dir"/"$counter_kernel_name"-*.efi; do
+		[ -e "$file" ] || continue
+		base_name=$(basename "$file" .efi)
+		prefix="$counter_kernel_name-"
+		case "$base_name" in
+			"$prefix"*)
+				marker=${base_name#"$prefix"}
+				;;
+			*)
+				continue
+				;;
+		esac
+		case "$marker" in
+			''|*[!0-9]*)
+				continue
+				;;
+		esac
+		if [ "$marker" -eq 1 ]; then
+			seen_counter_one=1
+		fi
+		if [ "$marker" -gt "$max_counter" ]; then
+			max_counter=$marker
+		fi
+	done
+	if [ "$seen_counter_one" -ne 1 ]; then
+		printf '%s\n' "1"
+		return 0
+	fi
+	printf '%s\n' "$((max_counter + 1))"
 }
 
 build_target() {
@@ -438,10 +483,27 @@ install_rolling_target() {
 	prioritize=${3:-1}
 
 	signed_dir=$(dirname "$signed_image")
-	kernel_name=$(basename "$build_kernel")
-	timestamp=$(date +%Y%m%d-%H%M%S)
+	kver=$(uki_kernel_to_kver "$build_kernel" || true)
+	if [ -n "$kver" ]; then
+		kernel_name="vmlinuz-$kver"
+	else
+		kernel_name=$(basename "$build_kernel")
+	fi
+	case "$rolling_marker_mode" in
+		timestamp)
+			marker=$(date +%Y%m%d-%H%M%S)
+			;;
+		counter)
+			marker=$(next_counter_marker "$signed_dir" "$kernel_name")
+			;;
+		*)
+			echo "error: invalid rolling marker mode: $rolling_marker_mode" >&2
+			echo "hint: use timestamp or counter" >&2
+			exit 1
+			;;
+	esac
 	rolling_base=$kernel_name
-	rolling_image="$signed_dir/$rolling_base-$timestamp.efi"
+	rolling_image="$signed_dir/$rolling_base-$marker.efi"
 	build_target "$build_kernel" "$build_initrd" "$rolling_image"
 
 	if [ "$dry_run" -ne 1 ]; then
@@ -456,7 +518,7 @@ install_rolling_target() {
 		exit 1
 	}
 	rolling_loader=$(normalize_loader_path "$rolling_loader")
-	rolling_label=$(build_mode_label "$kernel_name" "$timestamp")
+	rolling_label=$(build_mode_label "$kernel_name" "$marker")
 	echo "Checking EFI rolling entry: $rolling_label"
 	create_entry_if_missing "$rolling_label" "$rolling_loader"
 	if [ "$prioritize" = "1" ]; then
@@ -549,6 +611,15 @@ while [ "$#" -gt 0 ]; do
 			rolling_keep_count=$2
 			shift 2
 			;;
+		--marker-mode=*)
+			rolling_marker_mode=${1#--marker-mode=}
+			shift
+			;;
+		--marker-mode)
+			[ "$#" -ge 2 ] || usage
+			rolling_marker_mode=$2
+			shift 2
+			;;
 		--dry-run)
 			dry_run=1
 			shift
@@ -589,21 +660,51 @@ if [ -n "$rolling_keep_count" ]; then
 			exit 1
 			;;
 	esac
+	case "$rolling_marker_mode" in
+		timestamp|counter)
+			;;
+		*)
+			echo "error: UKI_ROLLING_MARKER_MODE must be timestamp or counter" >&2
+			exit 1
+			;;
+	esac
+
+	running_kver=$(uname -r 2>/dev/null || true)
+	running_kernel=""
+	running_kernel_name=""
+	if [ -n "$running_kver" ]; then
+		running_kernel=$(uki_resolve_kernel_for_kver "$running_kver" || true)
+	fi
+	if [ -z "$running_kernel" ]; then
+		running_pair=$(uki_find_latest_pair || true)
+		running_kernel=$(printf '%s\n' "$running_pair" | sed -n '1p')
+	fi
+	if [ -n "$running_kernel" ]; then
+		running_kernel_name=$(basename "$running_kernel")
+		running_kver=$(uki_kernel_to_kver "$running_kernel" || true)
+		if [ -n "$running_kver" ]; then
+			running_kernel_name="vmlinuz-$running_kver"
+		fi
+	fi
 
 	managed_files=$(
 		ls -1 "$signed_dir"/*.efi 2>/dev/null | \
 			awk '
-				/-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]\.efi$/ {
+				/-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]\.efi$/ || /-[0-9]+\.efi$/ {
 					file = $0
-					ts = substr(file, length(file) - 18, 15)
-					print ts "|" file
+					print file
 				}
-			' | sort -r | cut -d'|' -f2- || true
+			' | while IFS= read -r file; do
+				mtime=$(stat -Lc '%Y' -- "$file" 2>/dev/null || true)
+				[ -n "$mtime" ] || continue
+				printf '%s|%s\n' "$mtime" "$file"
+			done | sort -t'|' -k1,1nr -k2,2r | cut -d'|' -f2- || true
 	)
 	if [ "$dry_run" -eq 1 ]; then
-		dry_run_log "rolling cleanup keep-count=$rolling_keep_count across timestamped rolling EFI images"
+		dry_run_log "rolling cleanup keep-count=$rolling_keep_count across rolling EFI images"
 		managed_files=$(printf '%s\n%s\n' "$rolling_image" "$managed_files" | awk 'NF && !seen[$0]++')
 	fi
+
 	old_files=$(printf '%s\n' "$managed_files" | awk -v keep="$rolling_keep_count" 'NF { n++; if (n > keep) print }')
 	if [ -z "$old_files" ]; then
 		if [ "$dry_run" -eq 1 ]; then
@@ -611,6 +712,20 @@ if [ -n "$rolling_keep_count" ]; then
 		fi
 	else
 		for old_file in $old_files; do
+			if [ "$old_file" = "$rolling_image" ]; then
+				continue
+			fi
+			if [ -n "$running_kernel_name" ]; then
+				case "$old_file" in
+					"$signed_dir/$running_kernel_name"-[0-9]*-[0-9]*.efi)
+						continue
+						;;
+					"$signed_dir/$running_kernel_name"-[0-9]*.efi)
+						continue
+						;;
+				esac
+			fi
+
 			old_loader=$(loader_for_esp_path "$old_file") || continue
 			old_loader=$(normalize_loader_path "$old_loader")
 			canon_old_loader=$(canonical_loader "$old_loader")

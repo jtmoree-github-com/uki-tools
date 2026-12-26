@@ -99,7 +99,8 @@ UKI_EFI_DIR=/boot/efi/EFI/custom
 If `UKI_EFI_DIR` is unset, the default is distro-aware:
 `/boot/efi/EFI/<distro-id>` (from `/etc/os-release` `ID`).
 `sync` and `rolling` labels use `<label-prefix> <kernel-source-name>` by default
-(`rolling` appends timestamp). The default label prefix is distro name.
+and rolling appends a marker selected by `UKI_ROLLING_MARKER_MODE`
+(`counter` default, `timestamp` optional).
 
 ### Automatic refresh on updates
 
@@ -125,6 +126,7 @@ UKI_AUTO=1                   # required to enable automatic hook refresh
 UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
 UKI_INSTALL_MODEL=sync       # sync | rolling
+UKI_ROLLING_MARKER_MODE=counter
 ```
 
 ### Only Build and sign UKI

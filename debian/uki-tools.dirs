@@ -2,4 +2,6 @@ usr/sbin
 usr/libexec/uki-tools
 etc/kernel/postinst.d
 etc/initramfs/post-update.d
+etc/default
+usr/lib/kernel/install.d
 usr/share/doc/uki-tools

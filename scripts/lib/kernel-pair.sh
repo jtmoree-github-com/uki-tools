@@ -93,37 +93,39 @@ uki_resolve_pair_for_kernel_path() {
 	printf '%s\n%s\n' "$kernel_path" "$initrd"
 }
 
-uki_find_default_pair() {
-	default_kernel=$(uki_resolve_existing_file /boot/vmlinuz || true)
-	if [ -n "$default_kernel" ]; then
-		uki_resolve_pair_for_kernel_path "$default_kernel" && return 0
-	fi
-
-	default_initrd=$(uki_resolve_existing_file /boot/initrd.img || uki_resolve_existing_file /boot/initramfs.img || true)
-	if [ -n "$default_kernel" ] && [ -n "$default_initrd" ]; then
-		printf '%s\n%s\n' "$default_kernel" "$default_initrd"
-		return 0
-	fi
-	return 1
-}
-
 uki_find_latest_pair() {
 	rescue_pair=""
+	ranked_kernels=""
 
 	for pattern in $uki_kernel_globs; do
-		for kernel_candidate in $(ls -1vr $pattern 2>/dev/null || true); do
+		for kernel_candidate in $(ls -1 $pattern 2>/dev/null || true); do
 			[ -f "$kernel_candidate" ] || continue
-			pair=$(uki_resolve_pair_for_kernel_path "$kernel_candidate" || true)
-			[ -n "$pair" ] || continue
-			if uki_is_rescue_kernel "$kernel_candidate"; then
-				if [ -z "$rescue_pair" ]; then
-					rescue_pair=$pair
-				fi
-				continue
-			fi
-			printf '%s\n' "$pair"
-			return 0
+			kernel_mtime=$(stat -Lc '%Y' -- "$kernel_candidate" 2>/dev/null || true)
+			[ -n "$kernel_mtime" ] || continue
+			ranked_kernels="${ranked_kernels}${ranked_kernels:+
+}$kernel_mtime|$kernel_candidate"
 		done
+	done
+
+	for ranked_kernel in $(printf '%s\n' "$ranked_kernels" | sort -t'|' -k1,1nr -k2,2r); do
+		kernel_mtime=${ranked_kernel%%|*}
+		kernel_candidate=${ranked_kernel#*|}
+		[ -n "$kernel_candidate" ] || continue
+		kver=$(uki_kernel_to_kver "$kernel_candidate" || true)
+		if [ -n "$kver" ]; then
+			pair=$(uki_resolve_pair_for_kver "$kver" || true)
+		else
+			pair=$(uki_resolve_pair_for_kernel_path "$kernel_candidate" || true)
+		fi
+		[ -n "$pair" ] || continue
+		if uki_is_rescue_kernel "$kernel_candidate"; then
+			if [ -z "$rescue_pair" ]; then
+				rescue_pair=$pair
+			fi
+			continue
+		fi
+		printf '%s\n' "$pair"
+		return 0
 	done
 
 	if [ -n "$rescue_pair" ]; then

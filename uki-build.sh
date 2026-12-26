@@ -4,7 +4,7 @@ set -eu
 # uki-build.sh workflow
 #
 # 1) Validate input and signing material
-#    - Uses /boot/vmlinuz and /boot/initrd.img by default.
+#    - Uses uname -r when available, then the latest kernel by file modification time.
 #    - Uses explicit key/cert paths if provided, otherwise defaults to
 #      MOK_KEY_PATH/MOK_CERT_PATH or
 #      /root/secureboot-keys/MOK.key and /root/secureboot-keys/MOK.crt.
@@ -189,7 +189,11 @@ case "$lockdown_mode" in
 esac
 
 if [ -z "$kernel" ] && [ -z "$initrd" ]; then
-	pair="$(uki_find_default_pair || true)"
+	running_kver=$(uname -r 2>/dev/null || true)
+	pair=""
+	if [ -n "$running_kver" ]; then
+		pair="$(uki_resolve_pair_for_kver "$running_kver" || true)"
+	fi
 	if [ -z "$pair" ]; then
 		pair="$(uki_find_latest_pair || true)"
 	fi
@@ -199,7 +203,7 @@ if [ -z "$kernel" ] && [ -z "$initrd" ]; then
 	fi
 fi
 
-kernel=${kernel:-/boot/vmlinuz}
+kernel=${kernel:-}
 if [ -z "$initrd" ]; then
 	resolved_kernel=$(readlink -f "$kernel" 2>/dev/null || true)
 	if [ -n "$resolved_kernel" ]; then
@@ -209,7 +213,6 @@ if [ -z "$initrd" ]; then
 		fi
 	fi
 fi
-initrd=${initrd:-/boot/initrd.img}
 
 # Resolve bare names to /boot/<name> when not given as paths.
 case "$kernel" in

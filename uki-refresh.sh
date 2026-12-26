@@ -97,13 +97,13 @@ if [ "$install_model" = "sync" ]; then
 fi
 
 if [ "$refresh_all_kvers" != "1" ]; then
-	default_kernel=$(readlink -f /boot/vmlinuz 2>/dev/null || true)
-	default_initrd=$(uki_resolve_existing_file /boot/initrd.img || uki_resolve_existing_file /boot/initramfs.img || true)
-	if [ -z "$default_initrd" ] && [ -n "$default_kernel" ]; then
-		default_kver=$(uki_kernel_to_kver "$default_kernel" || true)
-		if [ -n "$default_kver" ]; then
-			default_initrd=$(uki_resolve_initrd_for_kver "$default_kver" || true)
-		fi
+	default_kver=$(uname -r 2>/dev/null || true)
+	default_kernel=""
+	default_initrd=""
+	if [ -n "$default_kver" ]; then
+		default_pair=$(uki_resolve_pair_for_kver "$default_kver" || true)
+		default_kernel=$(printf '%s\n' "$default_pair" | sed -n '1p')
+		default_initrd=$(printf '%s\n' "$default_pair" | sed -n '2p')
 	fi
 
 	case "$kver" in

@@ -29,6 +29,18 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 # UKI_KERNEL_CANDIDATES="/boot/vmlinuz-__KVER__ /usr/lib/modules/__KVER__/vmlinuz"
 # UKI_INITRD_CANDIDATES="/boot/initrd.img-__KVER__ /boot/initramfs-__KVER__.img"
 # UKI_KERNEL_GLOBS="/boot/vmlinuz-* /usr/lib/modules/*/vmlinuz"
+# UKI_SHIM_LOADER_PATH=/boot/efi/EFI/<distro-id>/shimx64.efi
+# UKI_ROLLING_MARKER_MODE=counter  # counter | timestamp
 
 ## Rolling model retention. Leave unset to disable cleanup.
+# UKI_ROLLING_KEEP_COUNT limits normally removable rolling UKIs, but the
+# retention policy also protects the kernel that is currently running and the
+# kernel that was just installed.  Those protected UKIs are kept even when they
+# fall outside the numeric count, and they may also still be protected after a
+# later kernel is installed.  This is intentional: pruning can otherwise remove
+# the only known-good kernel or the entry that triggered the refresh.
+#
+# Therefore, the number of retained rolling UKIs can exceed this setting.  The
+# count controls ordinary pruning; it is not a hard maximum, and it should not
+# cause deletion of the running kernel or the just-installed kernel.
 UKI_ROLLING_KEEP_COUNT=3

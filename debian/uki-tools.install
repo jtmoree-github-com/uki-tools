@@ -6,6 +6,8 @@ uki-refresh.sh usr/sbin/
 scripts/lib/kernel-pair.sh usr/libexec/uki-tools/
 kernel-postinst-uki etc/kernel/postinst.d/
 initramfs-post-update-uki etc/initramfs/post-update.d/
+kernel-install-uki usr/lib/kernel/install.d/90-uki-tools.install
+debian/uki-tools.default etc/default/uki-tools
 README.md usr/share/doc/uki-tools/
 bash-completion/uki-rolling.sh usr/share/bash-completion/completions/
 bash-completion/uki-build.sh usr/share/bash-completion/completions/
