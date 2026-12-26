@@ -1,8 +1,8 @@
 ## UEFI model:
 #   Set UKI_AUTO=1 to activate automatic hook-driven refresh on kernel updates.
-#   dual    - create entries for vmlinuz and vmlinuz.old when files exist
+#   sync    - reconcile UKIs for all currently detected kernels
 #   rolling - create timestamped entries/files and optionally prune old ones
-# UKI_INSTALL_MODEL=rolling
+# UKI_INSTALL_MODEL=sync
 # UKI_AUTO=1
 
 # Persistent settings for automatic UKI rebuilds.
@@ -18,19 +18,17 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 
 # Override build/install utility paths when needed.
 # UKI_BUILD_BIN=/usr/sbin/uki-build.sh
-# UKI_INSTALL_BIN=/usr/sbin/uki-install.sh
+# UKI_SYNC_BIN=/usr/sbin/uki-sync.sh
+# UKI_ROLLING_BIN=/usr/sbin/uki-rolling.sh
 # UKI_LOCK_FILE=/run/lock/uki-tools.lock
 # UKI_REFRESH_ALL_KVERS=0
 # UKI_DISTRO_TOKEN=ubuntu
 # UKI_DISTRO_NAME=Ubuntu
 # UKI_EFI_DIR=/boot/efi/EFI/<distro-id>
-# UKI_KERNEL_BOOT_DIR=/boot
-
-## Dual model defaults and overrides.
-# UKI_DUAL_CURRENT_FILE=vmlinuz
-# UKI_DUAL_OLD_FILE=vmlinuz.old
-# UKI_DUAL_CURRENT_INITRD_FILE=initrd.img
-# UKI_DUAL_OLD_INITRD_FILE=initrd.img.old
+# UKI_KERNEL_PAIR_LIB=/usr/libexec/uki-tools/kernel-pair.sh
+# UKI_KERNEL_CANDIDATES="/boot/vmlinuz-__KVER__ /usr/lib/modules/__KVER__/vmlinuz"
+# UKI_INITRD_CANDIDATES="/boot/initrd.img-__KVER__ /boot/initramfs-__KVER__.img"
+# UKI_KERNEL_GLOBS="/boot/vmlinuz-* /usr/lib/modules/*/vmlinuz"
 
 ## Rolling model retention. Leave unset to disable cleanup.
 UKI_ROLLING_KEEP_COUNT=3

@@ -1,4 +1,4 @@
-_uki_install()
+_uki_rolling()
 {
 	local cur prev
 	COMPREPLY=()
@@ -10,16 +10,20 @@ _uki_install()
 			_filedir
 			return
 			;;
-		--model)
-			COMPREPLY=( $(compgen -W "dual rolling" -- "$cur") )
-			return
-			;;
 		--kver)
 			local kvers=()
 			local kernel
 			for kernel in /boot/vmlinuz-*; do
 				[ -e "$kernel" ] || continue
 				kvers+=( "${kernel#/boot/vmlinuz-}" )
+			done
+			local mod_kernel
+			local mod_ver
+			for mod_kernel in /usr/lib/modules/*/vmlinuz; do
+				[ -e "$mod_kernel" ] || continue
+				mod_ver=${mod_kernel#/usr/lib/modules/}
+				mod_ver=${mod_ver%/vmlinuz}
+				kvers+=( "$mod_ver" )
 			done
 			COMPREPLY=( $(compgen -W "${kvers[*]}" -- "$cur") )
 			return
@@ -30,11 +34,6 @@ _uki_install()
 	esac
 
 	case "$cur" in
-		--model=*)
-			COMPREPLY=( $(compgen -W "dual rolling" -- "${cur#*=}") )
-			COMPREPLY=( ${COMPREPLY[@]/#/--model=} )
-			return
-			;;
 		--signed-image=*|--kernel=*|--initrd=*|--loader-path=*|--disk=*)
 			_filedir "${cur#*=}"
 			if [ "${#COMPREPLY[@]}" -gt 0 ]; then
@@ -48,7 +47,7 @@ _uki_install()
 			;;
 		--*)
 			COMPREPLY=( $(compgen -W \
-				"--signed-image --model --label --loader-path --disk --part --kernel --initrd --kver --keep-count --dry-run" \
+				"--signed-image --label --loader-path --disk --part --kernel --initrd --kver --keep-count --dry-run" \
 				-- "$cur") )
 			return
 			;;
@@ -56,6 +55,6 @@ _uki_install()
 
 	_filedir
 }
-complete -F _uki_install uki-install.sh
-complete -F _uki_install uki-install
-complete -F _uki_install /usr/sbin/uki-install.sh
+complete -F _uki_rolling uki-rolling.sh
+complete -F _uki_rolling uki-rolling
+complete -F _uki_rolling /usr/sbin/uki-rolling.sh

@@ -85,11 +85,29 @@ default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 default_key_dir=${MOK_KEY_DIR:-$(dirname "$default_key")}
 
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "error: kernel pair resolver not found" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
 usage() {
 	echo "usage: $0 [options] [kernel initrd] [key cert]" >&2
 	echo "options:" >&2
-	echo "  --kernel=PATH                Kernel path (default: /boot/vmlinuz)" >&2
-	echo "  --initrd=PATH                Initrd path (default: /boot/initrd.img)" >&2
+	echo "  --kernel=PATH                Kernel path (default: latest resolvable kernel)" >&2
+	echo "  --initrd=PATH                Initrd path (default: matching resolvable initrd)" >&2
 	echo "  --allow-emergency-shell      Allow systemd emergency shell access" >&2
 	echo "  --disable-emergency-shell    Keep systemd emergency shell disabled (default)" >&2
 	echo "  --lockdown=MODE              Set lockdown to none, integrity, or confidentiality" >&2
@@ -170,7 +188,27 @@ case "$lockdown_mode" in
 		;;
 esac
 
+if [ -z "$kernel" ] && [ -z "$initrd" ]; then
+	pair="$(uki_find_default_pair || true)"
+	if [ -z "$pair" ]; then
+		pair="$(uki_find_latest_pair || true)"
+	fi
+	if [ -n "$pair" ]; then
+		kernel=$(printf '%s\n' "$pair" | sed -n '1p')
+		initrd=$(printf '%s\n' "$pair" | sed -n '2p')
+	fi
+fi
+
 kernel=${kernel:-/boot/vmlinuz}
+if [ -z "$initrd" ]; then
+	resolved_kernel=$(readlink -f "$kernel" 2>/dev/null || true)
+	if [ -n "$resolved_kernel" ]; then
+		resolved_kver=$(uki_kernel_to_kver "$resolved_kernel" || true)
+		if [ -n "$resolved_kver" ]; then
+			initrd=$(uki_resolve_initrd_for_kver "$resolved_kver" || true)
+		fi
+	fi
+fi
 initrd=${initrd:-/boot/initrd.img}
 
 # Resolve bare names to /boot/<name> when not given as paths.

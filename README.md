@@ -27,20 +27,22 @@ This package relies heavily on `ukify`.  For a detailed comparison, see [ukify.m
 # reboot and complete MokManager enrollment
 ./mok-manage.sh status
 # configure /etc/default/uki-tools
-./uki-install.sh
+./uki-sync.sh
 ```
 
 ## Main Tools
 
 - `mok-manage.sh`: manage Secure Boot MOK key and certificate lifecycle
 - `uki-build.sh`: build and sign a UKI using an existing key/certificate
-- `uki-install.sh`: configure UEFI boot entry for the signed UKI
+- `uki-sync.sh`: create/update UKIs for all currently installed kernels
+- `uki-rolling.sh`: build/register latest-kernel rolling UKI entry
 - `uki-refresh.sh`: automation helper used by package hooks
 
 Installed hook targets:
 
 - `/etc/kernel/postinst.d/zz-uki-tools`
 - `/etc/initramfs/post-update.d/zz-uki-tools`
+- `/usr/lib/kernel/install.d/90-uki-tools.install` (Fedora/kernel-install)
 
 ## UEFI key management
 
@@ -77,33 +79,27 @@ At next reboot, complete enrollment in MokManager.
 
 See [options](./docs/options.md) file for details on modes.
 
-### Easy Button
+### Synchronize UKI to system kernels
 
-The *uki-install.sh* script will build images, sign them, and setup EFI for you.   Behavior is driven by defaults and settings in */etc/default/uki-tools*.
-
-Install or refresh the UEFI boot entry for the signed UKI:
+Sync all current kernels (recommended first run after keys are enrolled):
 
 ```bash
-./uki-install.sh
+./uki-sync.sh
 ```
 
-Preview actions without changing files or EFI NVRAM:
+### Choose a refresh model
+
+Use either `uki-sync.sh` or `uki-rolling.sh` to build images, sign them, and update EFI entries. Behavior is driven by defaults and settings in */etc/default/uki-tools*.
 
 ```bash
-./uki-install.sh --dry-run
-```
-
-UEFI install behavior is controlled by `/etc/default/uki-tools`:
-
-```bash
-UKI_INSTALL_MODEL=rolling     # dual | rolling
-UKI_EFI_DIR=/boot/efi/EFI/ubuntu
+UKI_INSTALL_MODEL=sync        # sync | rolling
+UKI_EFI_DIR=/boot/efi/EFI/custom
 ```
 
 If `UKI_EFI_DIR` is unset, the default is distro-aware:
 `/boot/efi/EFI/<distro-id>` (from `/etc/os-release` `ID`).
-Dual and rolling labels use `<label-prefix> <kernel-source-name>` by default
-(`rolling` also appends timestamp). The default label prefix is distro name.
+`sync` and `rolling` labels use `<label-prefix> <kernel-source-name>` by default
+(`rolling` appends timestamp). The default label prefix is distro name.
 
 ### Automatic refresh on updates
 
@@ -111,14 +107,15 @@ After package installation, hooks will automatically refresh the signed UKI when
 
 - a new kernel is installed (`kernel/postinst.d`)
 - an initrd is regenerated (`initramfs/post-update.d`)
+- a kernel is added through `kernel-install` (Fedora path)
 
 The hooks call `uki-refresh.sh`, which:
 
-- uses a lock file to avoid concurrent rebuild races
-- calls `uki-install.sh` (which applies the configured mode and runs builds as needed)
 - skips entirely unless `UKI_AUTO=1` is set in `/etc/default/uki-tools`
-- processes only the default boot kernel by default; set
-  `UKI_REFRESH_ALL_KVERS=1` to process all kernel versions during hook runs
+- uses a lock file to avoid concurrent rebuild races
+- dispatches to `uki-sync.sh` or `uki-rolling.sh` based on `UKI_INSTALL_MODEL`
+- in `sync` mode, resets all uki images to match current kernels
+- in `rolling` mode, adds the default boot kernel and optionally clean out old images
 
 Automatic rebuild settings are persisted in
 `/etc/default/uki-tools`:
@@ -127,17 +124,14 @@ Automatic rebuild settings are persisted in
 UKI_AUTO=1                   # required to enable automatic hook refresh
 UKI_LOCKDOWN_MODE=confidentiality
 UKI_ALLOW_EMERGENCY_SHELL=0
+UKI_INSTALL_MODEL=sync       # sync | rolling
 ```
-
-Valid lockdown modes are `none`, `integrity`, and `confidentiality`.
-Set `UKI_ALLOW_EMERGENCY_SHELL=1` only when emergency-shell access is
-intentionally required.
 
 ### Only Build and sign UKI
 
 If you only want these tools to build and sign but will manage EFI yourself, use *uki-build.sh*.  Don't enable UKI_AUTO!
 
-The locations and labels used for the images will be different based on the model chosen in */etc/default/uki-tools*.  The build command without arguments uses those settings and defaults.  
+The locations and labels used for the images will be different based on the distro and model chosen in */etc/default/uki-tools*.  The build command without arguments uses those settings and defaults.  
 
 ```bash
 ./uki-build.sh
@@ -157,14 +151,10 @@ Using explicit key/cert paths:
 
 `uki-build.sh` accepts either positional kernel/initrd arguments or `--kernel`/`--initrd` options.
 
-## Bash completion
+## Packaging guides
 
-Bash completion is installed for `uki-install.sh`, `uki-build.sh`, and
-`mok-manage.sh`. It completes long options, modes, lockdown values, kernel
-versions, and file paths.
-
-Completion bindings are registered for both command names and installed paths
-under `/usr/sbin/*.sh`.
+- Fedora/RPM: [docs/packaging-rpm.md](./docs/packaging-rpm.md)
+- Debian/Apt: [docs/packaging-debian.md](./docs/packaging-debian.md)
 
 ## Notes
 
@@ -178,3 +168,4 @@ under `/usr/sbin/*.sh`.
 - Existing EFI entries are reconciled by label+loader.
 - Duplicate/stale managed EFI entries are removed.
 - Current prioritized EFI entry is activated and moved first in `BootOrder` only when needed.
+- bash completion is installed for these utilities

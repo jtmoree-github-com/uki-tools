@@ -1,0 +1,3 @@
+_uki_comp_dir=${BASH_SOURCE[0]%/*}
+. "$_uki_comp_dir/uki-rolling.sh"
+unset _uki_comp_dir

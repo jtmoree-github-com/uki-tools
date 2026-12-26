@@ -1,4 +1,5 @@
 usr/sbin
+usr/libexec/uki-tools
 etc/kernel/postinst.d
 etc/initramfs/post-update.d
 usr/share/doc/uki-tools

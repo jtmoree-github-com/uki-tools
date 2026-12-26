@@ -1,6 +1,24 @@
 #!/bin/sh
 set -eu
 
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "initramfs-post-update-uki: kernel pair resolver not found" >&2; exit 0; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
 version=${1:-}
 initrd_path=${2:-}
 refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
@@ -8,8 +26,8 @@ refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
 [ -x "$refresh_bin" ] || exit 0
 
 kernel=""
-if [ -n "$version" ] && [ -f "/boot/vmlinuz-$version" ]; then
-	kernel="/boot/vmlinuz-$version"
+if [ -n "$version" ]; then
+	kernel=$(uki_resolve_kernel_for_kver "$version" || true)
 fi
 
 if [ -n "$initrd_path" ] && [ -f "$initrd_path" ]; then

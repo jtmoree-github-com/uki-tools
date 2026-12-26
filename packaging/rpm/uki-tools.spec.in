@@ -1,0 +1,83 @@
+Name:           uki-tools
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Unified kernel image build and MOK management tools
+License:        MIT
+URL:            https://github.com/jtmoree-github-com/uki-tools
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+
+Requires:       efibootmgr
+Requires:       mokutil
+Requires:       openssl
+Requires:       sbsigntools
+Requires:       systemd-ukify
+Requires:       util-linux
+Recommends:     bash-completion
+
+%description
+Provides tools and update hooks to build and sign unified kernel images (UKI)
+and manage Secure Boot Machine Owner Key (MOK) material.
+
+%prep
+%setup -q
+
+%build
+
+%install
+install -d %{buildroot}%{_sbindir}
+install -m 0755 uki-build.sh %{buildroot}%{_sbindir}/uki-build.sh
+install -m 0755 uki-rolling.sh %{buildroot}%{_sbindir}/uki-rolling.sh
+install -m 0755 uki-sync.sh %{buildroot}%{_sbindir}/uki-sync.sh
+install -m 0755 mok-manage.sh %{buildroot}%{_sbindir}/mok-manage.sh
+install -m 0755 uki-refresh.sh %{buildroot}%{_sbindir}/uki-refresh.sh
+
+install -d %{buildroot}%{_libexecdir}/uki-tools
+install -m 0644 scripts/lib/kernel-pair.sh %{buildroot}%{_libexecdir}/uki-tools/kernel-pair.sh
+
+install -d %{buildroot}%{_sysconfdir}/kernel/postinst.d
+install -m 0755 kernel-postinst-uki %{buildroot}%{_sysconfdir}/kernel/postinst.d/zz-uki-tools
+
+install -d %{buildroot}%{_sysconfdir}/initramfs/post-update.d
+install -m 0755 initramfs-post-update-uki %{buildroot}%{_sysconfdir}/initramfs/post-update.d/zz-uki-tools
+
+install -d %{buildroot}%{_sysconfdir}/default
+install -m 0644 debian/uki-tools.default %{buildroot}%{_sysconfdir}/default/uki-tools
+
+install -d %{buildroot}%{_prefix}/lib/kernel/install.d
+install -m 0755 kernel-install-uki %{buildroot}%{_prefix}/lib/kernel/install.d/90-uki-tools.install
+
+install -d %{buildroot}%{_datadir}/bash-completion/completions
+install -m 0644 bash-completion/uki-build %{buildroot}%{_datadir}/bash-completion/completions/uki-build
+install -m 0644 bash-completion/uki-build.sh %{buildroot}%{_datadir}/bash-completion/completions/uki-build.sh
+install -m 0644 bash-completion/uki-rolling %{buildroot}%{_datadir}/bash-completion/completions/uki-rolling
+install -m 0644 bash-completion/uki-rolling.sh %{buildroot}%{_datadir}/bash-completion/completions/uki-rolling.sh
+install -m 0644 bash-completion/uki-sync %{buildroot}%{_datadir}/bash-completion/completions/uki-sync
+install -m 0644 bash-completion/uki-sync.sh %{buildroot}%{_datadir}/bash-completion/completions/uki-sync.sh
+install -m 0644 bash-completion/mok-manage %{buildroot}%{_datadir}/bash-completion/completions/mok-manage
+install -m 0644 bash-completion/mok-manage.sh %{buildroot}%{_datadir}/bash-completion/completions/mok-manage.sh
+
+%files
+%doc README.md
+%{_sbindir}/uki-build.sh
+%{_sbindir}/uki-rolling.sh
+%{_sbindir}/uki-sync.sh
+%{_sbindir}/mok-manage.sh
+%{_sbindir}/uki-refresh.sh
+%{_libexecdir}/uki-tools/kernel-pair.sh
+%config(noreplace) %{_sysconfdir}/kernel/postinst.d/zz-uki-tools
+%config(noreplace) %{_sysconfdir}/initramfs/post-update.d/zz-uki-tools
+%config(noreplace) %{_sysconfdir}/default/uki-tools
+%{_prefix}/lib/kernel/install.d/90-uki-tools.install
+%{_datadir}/bash-completion/completions/uki-build
+%{_datadir}/bash-completion/completions/uki-build.sh
+%{_datadir}/bash-completion/completions/uki-rolling
+%{_datadir}/bash-completion/completions/uki-rolling.sh
+%{_datadir}/bash-completion/completions/uki-sync
+%{_datadir}/bash-completion/completions/uki-sync.sh
+%{_datadir}/bash-completion/completions/mok-manage
+%{_datadir}/bash-completion/completions/mok-manage.sh
+
+%changelog
+* Sat Mar 14 2026 JT <jtmoree@users.noreply.github.com> - @VERSION@-1
+- Initial RPM packaging release.

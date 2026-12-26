@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "kernel-install-uki: kernel pair resolver not found" >&2; exit 0; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
+command=${1:-}
+version=${2:-}
+kernel_image=${4:-}
+refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
+
+[ -x "$refresh_bin" ] || exit 0
+[ "$command" = "add" ] || exit 0
+
+kernel=""
+if [ -n "$kernel_image" ] && [ -f "$kernel_image" ]; then
+	kernel="$kernel_image"
+elif [ -n "$version" ]; then
+	kernel=$(uki_resolve_kernel_for_kver "$version" || true)
+fi
+
+initrd=$(uki_resolve_initrd_for_kver "$version" || true)
+
+if [ -n "$kernel" ] && [ -n "$initrd" ]; then
+	"$refresh_bin" "$version" "$kernel" "$initrd"
+else
+	"$refresh_bin" "$version"
+fi

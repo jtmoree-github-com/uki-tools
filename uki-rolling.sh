@@ -24,7 +24,6 @@ boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-rolling}
 dry_run=0
 managed_entry_num=
 deleted_bootnums=
@@ -33,10 +32,6 @@ efi_updated=0
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
-
-kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
-dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
-dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
 
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
@@ -51,8 +46,7 @@ for var in \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
-	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_ROLLING_KEEP_COUNT
+	UKI_ROLLING_KEEP_COUNT UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
 done
@@ -69,8 +63,7 @@ for var in \
 	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_SOURCE_KVER UKI_SOURCE_KERNEL UKI_SOURCE_INITRD \
-	UKI_INSTALL_MODEL UKI_KERNEL_BOOT_DIR UKI_DUAL_CURRENT_FILE UKI_DUAL_OLD_FILE \
-	UKI_ROLLING_KEEP_COUNT
+	UKI_ROLLING_KEEP_COUNT UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
 done
@@ -80,7 +73,6 @@ boot_label=${UKI_BOOT_LABEL:-$distro_name}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-install_model=${UKI_INSTALL_MODEL:-rolling}
 distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
 distro_name=${UKI_DISTRO_NAME:-$distro_name}
 distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
@@ -88,9 +80,6 @@ distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
-kernel_boot_dir=${UKI_KERNEL_BOOT_DIR:-/boot}
-dual_current_file=${UKI_DUAL_CURRENT_FILE:-vmlinuz}
-dual_old_file=${UKI_DUAL_OLD_FILE:-vmlinuz.old}
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
@@ -100,11 +89,28 @@ rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
 signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "error: kernel pair resolver not found" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
 usage() {
 	echo "usage: $0 [options]" >&2
 	echo "options:" >&2
 	echo "  --signed-image=PATH          Signed UKI image path (default: \$UKI_EFI_DIR/<kernel-name>.efi)" >&2
-	echo "  --model=dual|rolling         UEFI entry model (default: rolling)" >&2
 	echo "  --label=TEXT                 EFI boot entry label prefix (default: distro name)" >&2
 	echo "  --loader-path=PATH           EFI loader path (default derived from signed image)" >&2
 	echo "  --disk=PATH                  EFI disk for boot entry (default resolved from /boot/efi)" >&2
@@ -376,43 +382,24 @@ report_efi_status() {
 	fi
 }
 
-derive_initrd_name() {
-	kname=$1
-	case "$kname" in
-		vmlinuz*) printf 'initrd.img%s\n' "${kname#vmlinuz}" ;;
-		*) return 1 ;;
-	esac
-}
-
-find_latest_pair() {
-	for k in $(ls -1vr /boot/vmlinuz-* 2>/dev/null || true); do
-		[ -e "$k" ] || continue
-		ver=${k#/boot/vmlinuz-}
-		i=/boot/initrd.img-$ver
-		if [ -f "$i" ]; then
-			printf '%s\n%s\n' "$k" "$i"
-			return 0
-		fi
-	done
-	return 1
-}
-
 resolve_pair() {
 	if [ -n "$source_kernel" ] && [ -n "$source_initrd" ]; then
 		return 0
 	fi
 
 	if [ -n "$source_kver" ]; then
-		k_guess=/boot/vmlinuz-$source_kver
-		i_guess=/boot/initrd.img-$source_kver
-		if [ -f "$k_guess" ] && [ -f "$i_guess" ]; then
-			source_kernel="$k_guess"
-			source_initrd="$i_guess"
+		pair="$(uki_resolve_pair_for_kver "$source_kver" || true)"
+		if [ -n "$pair" ]; then
+			source_kernel=$(printf '%s\n' "$pair" | sed -n '1p')
+			source_initrd=$(printf '%s\n' "$pair" | sed -n '2p')
 			return 0
 		fi
 	fi
 
-	pair="$(find_latest_pair || true)"
+	pair="$(uki_find_default_pair || true)"
+	if [ -z "$pair" ]; then
+		pair="$(uki_find_latest_pair || true)"
+	fi
 	[ -n "$pair" ] || return 1
 	source_kernel=$(printf '%s\n' "$pair" | sed -n '1p')
 	source_initrd=$(printf '%s\n' "$pair" | sed -n '2p')
@@ -445,6 +432,38 @@ build_target() {
 	fi
 }
 
+install_rolling_target() {
+	build_kernel=$1
+	build_initrd=$2
+	prioritize=${3:-1}
+
+	signed_dir=$(dirname "$signed_image")
+	kernel_name=$(basename "$build_kernel")
+	timestamp=$(date +%Y%m%d-%H%M%S)
+	rolling_base=$kernel_name
+	rolling_image="$signed_dir/$rolling_base-$timestamp.efi"
+	build_target "$build_kernel" "$build_initrd" "$rolling_image"
+
+	if [ "$dry_run" -ne 1 ]; then
+		[ -f "$rolling_image" ] || {
+			echo "error: signed UKI not found: $rolling_image" >&2
+			exit 1
+		}
+	fi
+
+	rolling_loader=$(loader_for_esp_path "$rolling_image") || {
+		echo "error: rolling image must be under /boot/efi: $rolling_image" >&2
+		exit 1
+	}
+	rolling_loader=$(normalize_loader_path "$rolling_loader")
+	rolling_label=$(build_mode_label "$kernel_name" "$timestamp")
+	echo "Checking EFI rolling entry: $rolling_label"
+	create_entry_if_missing "$rolling_label" "$rolling_loader"
+	if [ "$prioritize" = "1" ]; then
+		set_entry_priority "$rolling_label" "$rolling_loader" "$managed_entry_num"
+	fi
+}
+
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--signed-image=*)
@@ -456,15 +475,6 @@ while [ "$#" -gt 0 ]; do
 			[ "$#" -ge 2 ] || usage
 			signed_image=$2
 			signed_image_explicit=1
-			shift 2
-			;;
-		--model=*)
-			install_model=${1#--model=}
-			shift
-			;;
-		--model)
-			[ "$#" -ge 2 ] || usage
-			install_model=$2
 			shift 2
 			;;
 		--label=*)
@@ -554,119 +564,19 @@ while [ "$#" -gt 0 ]; do
 	esac
 done
 
-case "$install_model" in
-	dual|rolling)
-		;;
-	*)
-		echo "error: invalid install model: $install_model" >&2
-		echo "hint: use dual or rolling" >&2
-		exit 1
-		;;
-esac
-
 ensure_disk_part
-
-if [ "$install_model" = "dual" ]; then
-	if [ "$dry_run" -ne 1 ]; then
-		[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
-		[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
-		[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
-	fi
-
-	current_path="$kernel_boot_dir/$dual_current_file"
-	old_path="$kernel_boot_dir/$dual_old_file"
-	current_signed="$efi_dir/$(basename "${dual_current_file%.efi}.efi")"
-	old_signed="$efi_dir/$(basename "${dual_old_file%.efi}.efi")"
-
-	if [ "${UKI_DUAL_CURRENT_INITRD_FILE+x}" = x ]; then
-		current_initrd="$kernel_boot_dir/$UKI_DUAL_CURRENT_INITRD_FILE"
-	else
-		current_initrd_name=$(derive_initrd_name "$dual_current_file" || true)
-		current_initrd="$kernel_boot_dir/$current_initrd_name"
-	fi
-	if [ "${UKI_DUAL_OLD_INITRD_FILE+x}" = x ]; then
-		old_initrd="$kernel_boot_dir/$UKI_DUAL_OLD_INITRD_FILE"
-	else
-		old_initrd_name=$(derive_initrd_name "$dual_old_file" || true)
-		old_initrd="$kernel_boot_dir/$old_initrd_name"
-	fi
-
-	[ -f "$current_path" ] || { echo "error: dual current kernel missing: $current_path" >&2; exit 1; }
-	[ -f "$current_initrd" ] || { echo "error: dual current initrd missing: $current_initrd" >&2; exit 1; }
-	build_target "$current_path" "$current_initrd" "$current_signed"
-
-	if [ -f "$old_path" ] && [ -f "$old_initrd" ]; then
-		build_target "$old_path" "$old_initrd" "$old_signed"
-	fi
-
-	dual_current_loader=$(loader_for_esp_path "$current_signed") || {
-		echo "error: could not derive dual current loader path from UKI_EFI_DIR and UKI_DUAL_CURRENT_FILE" >&2
-		exit 1
-	}
-	dual_old_loader=$(loader_for_esp_path "$old_signed") || {
-		echo "error: could not derive dual old loader path from UKI_EFI_DIR and UKI_DUAL_OLD_FILE" >&2
-		exit 1
-	}
-	dual_current_loader=$(normalize_loader_path "$dual_current_loader")
-	dual_old_loader=$(normalize_loader_path "$dual_old_loader")
-	dual_current_label=$(build_mode_label "$(basename "$dual_current_file")")
-	dual_old_label=$(build_mode_label "$(basename "$dual_old_file")")
-
-	echo "Checking EFI dual entries"
-	if [ -f "$current_path" ]; then
-		managed_entry_num=
-		create_entry_if_missing "$dual_current_label" "$dual_current_loader"
-		dual_current_entry_num=$managed_entry_num
-	fi
-	if [ -f "$old_path" ]; then
-		managed_entry_num=
-		create_entry_if_missing "$dual_old_label" "$dual_old_loader"
-		dual_old_entry_num=$managed_entry_num
-	fi
-	set_entry_priority "$dual_current_label" "$dual_current_loader" "$dual_current_entry_num"
-	if [ -n "$dual_current_entry_num" ]; then
-		printf 'Kernel EFI mapping: vmlinuz -> Boot%s (%s)\n' "$dual_current_entry_num" "$dual_current_label"
-	fi
-	if [ -n "$dual_old_entry_num" ]; then
-		printf 'Kernel EFI mapping: vmlinuz.old -> Boot%s (%s)\n' "$dual_old_entry_num" "$dual_old_label"
-	fi
-	report_efi_status
-	echo "UKI install complete"
-	exit 0
-fi
 
 if [ "$dry_run" -ne 1 ]; then
 	[ -x "$build_bin" ] || { echo "error: UKI build script not found: $build_bin" >&2; exit 1; }
 	[ -f "$default_key" ] || { echo "error: signing key missing: $default_key" >&2; exit 1; }
 	[ -f "$default_cert" ] || { echo "error: signing cert missing: $default_cert" >&2; exit 1; }
 fi
+
 resolve_pair || { echo "error: could not resolve kernel/initrd pair" >&2; exit 1; }
 [ -f "$source_kernel" ] || { echo "error: kernel missing: $source_kernel" >&2; exit 1; }
 [ -f "$source_initrd" ] || { echo "error: initrd missing: $source_initrd" >&2; exit 1; }
 
-signed_dir=$(dirname "$signed_image")
-source_kernel_name=$(basename "$source_kernel")
-timestamp=$(date +%Y%m%d-%H%M%S)
-rolling_base=$source_kernel_name
-rolling_image="$signed_dir/$rolling_base-$timestamp.efi"
-build_target "$source_kernel" "$source_initrd" "$rolling_image"
-
-if [ "$dry_run" -ne 1 ]; then
-	[ -f "$rolling_image" ] || {
-		echo "error: signed UKI not found: $rolling_image" >&2
-		exit 1
-	}
-fi
-
-rolling_loader=$(loader_for_esp_path "$rolling_image") || {
-	echo "error: rolling image must be under /boot/efi: $rolling_image" >&2
-	exit 1
-}
-rolling_loader=$(normalize_loader_path "$rolling_loader")
-rolling_label=$(build_mode_label "$source_kernel_name" "$timestamp")
-echo "Checking EFI rolling entry: $rolling_label"
-create_entry_if_missing "$rolling_label" "$rolling_loader"
-set_entry_priority "$rolling_label" "$rolling_loader" "$managed_entry_num"
+install_rolling_target "$source_kernel" "$source_initrd" "1"
 
 if [ -n "$rolling_keep_count" ]; then
 	case "$rolling_keep_count" in
@@ -701,7 +611,6 @@ if [ -n "$rolling_keep_count" ]; then
 		fi
 	else
 		for old_file in $old_files; do
-			[ "$old_file" = "$rolling_image" ] && continue
 			old_loader=$(loader_for_esp_path "$old_file") || continue
 			old_loader=$(normalize_loader_path "$old_loader")
 			canon_old_loader=$(canonical_loader "$old_loader")
