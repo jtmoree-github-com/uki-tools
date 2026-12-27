@@ -86,8 +86,6 @@ UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
 UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
 UKI_SHIM_LOADER_PATH="$esp_dir/EFI/fedora/shimx64.efi" \
 UKI_ESP_MOUNT="$esp_dir" \
-UKI_DISTRO_TOKEN="fedora" \
-UKI_DISTRO_NAME="Fedora Linux" \
 UKI_BOOT_LABEL="Fedora Linux" \
 UKI_EFI_DIR="$esp_dir/EFI/fedora" \
 sh "$SYNC_SCRIPT" --disk /dev/fake --part 1 --include-shim >/dev/null 2>&1

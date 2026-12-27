@@ -22,8 +22,7 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 # UKI_ROLLING_BIN=/usr/sbin/uki-rolling.sh
 # UKI_LOCK_FILE=/run/lock/uki-tools.lock
 # UKI_REFRESH_ALL_KVERS=0
-# UKI_DISTRO_TOKEN=ubuntu
-# UKI_DISTRO_NAME=Ubuntu
+# UKI_BOOT_LABEL=Kubuntu
 # If ID/ID_LIKE maps to an existing EFI directory, its on-disk casing is reused.
 # UKI_EFI_DIR=/boot/efi/EFI/<distro-id>
 # UKI_EFI_PATH_LIB=/usr/libexec/uki-tools/efi-path.sh

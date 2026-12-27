@@ -77,8 +77,6 @@ run_sync() {
 	UKI_KERNEL_CANDIDATES="$boot_dir/vmlinuz-__KVER__" \
 	UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
 	UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
-	UKI_DISTRO_TOKEN="ubuntu" \
-	UKI_DISTRO_NAME="Ubuntu" \
 	UKI_BOOT_LABEL="Ubuntu" \
 	UKI_ESP_MOUNT="$tmp_dir/efi" \
 	UKI_EFI_DIR="$efi_dir" \
@@ -117,8 +115,6 @@ UKI_KERNEL_PAIR_LIB="$KERNEL_PAIR_LIB" \
 UKI_KERNEL_CANDIDATES="$boot_dir/vmlinuz-__KVER__" \
 UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
 UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
-UKI_DISTRO_TOKEN="ubuntu" \
-UKI_DISTRO_NAME="Ubuntu" \
 UKI_BOOT_LABEL="Ubuntu" \
 UKI_ESP_MOUNT="$tmp_dir/efi" \
 UKI_EFI_DIR="$efi_dir" \

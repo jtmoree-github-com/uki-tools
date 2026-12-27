@@ -40,15 +40,6 @@ uki_existing_efi_dir_name() {
 }
 
 uki_resolve_efi_dir_name() {
-	if [ -n "${UKI_DISTRO_TOKEN:-}" ]; then
-		uki_distro_token=$(uki_normalize_efi_dir_name "$UKI_DISTRO_TOKEN") || {
-			echo "error: invalid UKI_DISTRO_TOKEN: $UKI_DISTRO_TOKEN" >&2
-			return 1
-		}
-		uki_existing_efi_dir_name "$uki_distro_token" || printf '%s\n' "$uki_distro_token"
-		return 0
-	fi
-
 	uki_distro_id=$(uki_os_release_value ID || true)
 	uki_distro_like=$(uki_os_release_value ID_LIKE || true)
 	uki_distro_id_normalized=$(uki_normalize_efi_dir_name "$uki_distro_id" || true)

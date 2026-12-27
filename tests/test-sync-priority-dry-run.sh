@@ -39,8 +39,6 @@ output="$(
 	UKI_KERNEL_CANDIDATES="$boot_dir/vmlinuz-__KVER__" \
 	UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
 	UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
-	UKI_DISTRO_TOKEN="fedora" \
-	UKI_DISTRO_NAME="Fedora Linux" \
 	UKI_BOOT_LABEL="Fedora Linux" \
 	UKI_EFI_DIR="/boot/efi/EFI/fedora" \
 	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 2>&1

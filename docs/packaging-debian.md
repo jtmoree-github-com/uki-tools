@@ -2,10 +2,11 @@
 
 ## Prerequisites
 
-Install Debian packaging tools:
+Install Debian runtime dependencies and packaging tools:
 
 ```bash
 sudo apt update
+sudo apt install efibootmgr initramfs-tools mokutil openssl sbsigntool systemd-ukify util-linux
 sudo apt install build-essential debhelper dpkg-dev
 ```
 

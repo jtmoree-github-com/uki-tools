@@ -2,10 +2,10 @@
 
 ## Prerequisites
 
-Install the RPM build toolchain:
+Install the RPM runtime dependencies and build toolchain:
 
 ```bash
-sudo dnf install rpm-build
+sudo dnf install efibootmgr mokutil openssl sbsigntools systemd-ukify util-linux rpm-build
 ```
 
 `scripts/build-rpm.sh` will fail fast if `rpmbuild` is not present.

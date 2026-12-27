@@ -37,8 +37,6 @@ output="$(
 	UKI_KERNEL_CANDIDATES="$boot_dir/vmlinuz-__KVER__" \
 	UKI_INITRD_CANDIDATES="$boot_dir/initramfs-__KVER__.img" \
 	UKI_KERNEL_GLOBS="$boot_dir/vmlinuz-*" \
-	UKI_DISTRO_TOKEN="ubuntu" \
-	UKI_DISTRO_NAME="Ubuntu" \
 	UKI_BOOT_LABEL="Ubuntu" \
 	UKI_EFI_DIR="/boot/efi/EFI/ubuntu" \
 	sh "$SYNC_SCRIPT" --dry-run --disk /dev/fake --part 1 2>&1

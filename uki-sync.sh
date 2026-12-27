@@ -31,7 +31,6 @@ for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR UKI_ESP_MOUNT UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_SHIM_LOADER_PATH \
-	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${$var+x}\" = x ]; then ${var}_OVERRIDE=\${$var}; ${var}_SET=1; else ${var}_SET=0; fi"
@@ -45,17 +44,15 @@ for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_DISK UKI_BOOT_PART \
 	UKI_EFI_DIR UKI_ESP_MOUNT UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_SHIM_LOADER_PATH \
-	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
 do
 	eval "if [ \"\${${var}_SET}\" -eq 1 ]; then $var=\${${var}_OVERRIDE}; fi"
 done
 
-boot_label=${UKI_BOOT_LABEL:-$distro_name}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
 esp_mount=${UKI_ESP_MOUNT:-/boot/efi}
-distro_name=${UKI_DISTRO_NAME:-$distro_name}
+boot_label=${UKI_BOOT_LABEL:-$distro_name}
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
@@ -671,6 +668,9 @@ fi
 
 canon_expected_labels=$(printf '%s\n' "$expected_labels" | sed '/^$/d')
 canon_expected_paths=$(printf '%s\n' "$expected_paths" | sed '/^$/d')
+efi_dir_loader_prefix=$(loader_for_esp_path "$efi_dir/vmlinuz-placeholder.efi" || true)
+efi_dir_loader_prefix=$(canonical_loader "$efi_dir_loader_prefix")
+efi_dir_loader_prefix=$(printf '%s' "$efi_dir_loader_prefix" | sed 's#\\[^\\]*$##')
 
 while IFS='|' read -r num label loader; do
 	[ -n "$num" ] || continue
@@ -679,6 +679,9 @@ while IFS='|' read -r num label loader; do
 		"$boot_label "*) ;;
 		*) continue ;;
 	esac
+	canon_loader=$(canonical_loader "$loader")
+	entry_loader_dir=$(printf '%s' "$canon_loader" | sed 's#\\[^\\]*$##')
+	[ "$entry_loader_dir" = "$efi_dir_loader_prefix" ] || continue
 	if ! printf '%s\n' "$canon_expected_labels" | grep -Fxq "$label"; then
 		delete_boot_entry "$num"
 	fi
