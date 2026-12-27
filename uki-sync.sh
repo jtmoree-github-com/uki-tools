@@ -151,10 +151,70 @@ build_shim_label() {
 
 ensure_disk_part() {
 	if [ -z "$boot_disk" ] || [ -z "$boot_part" ]; then
-		df_out=$(df --output=source "$esp_mount" | tail -1)
-		[ -n "$boot_disk" ] || boot_disk=/dev/$(lsblk -no PKNAME "$df_out")
-		[ -n "$boot_part" ] || boot_part=$(lsblk -no PARTN "$df_out")
+		if [ -z "$boot_disk" ] || [ -z "$boot_part" ]; then
+			efi_source=$(findmnt -n -o SOURCE --target "$esp_mount" 2>/dev/null || true)
+			if [ -z "$efi_source" ]; then
+				efi_source=$(findmnt -rn -t vfat -o SOURCE,TARGET 2>/dev/null |
+					awk -v target="$esp_mount" '$2 == target { print $1; exit }')
+			fi
+			if [ -z "$efi_source" ]; then
+				efi_source=$(lsblk -nrpo NAME,MOUNTPOINTS 2>/dev/null |
+					awk -v target="$esp_mount" '$2 == target { print $1; exit }')
+			fi
+			if [ -z "$efi_source" ]; then
+				efi_source=$(awk -v target="$esp_mount" '
+					$5 == target {
+						for (i = 1; i <= NF; i++) {
+							if ($i == "-") {
+								print $(i + 2)
+								exit
+							}
+						}
+					}
+				' /proc/self/mountinfo)
+			fi
+			if [ -z "$efi_source" ]; then
+				efi_source=$(df --output=source "$esp_mount" 2>/dev/null | tail -1)
+			fi
+			if [ -n "$efi_source" ]; then
+				efi_fstype=$(lsblk -npo FSTYPE "$efi_source" 2>/dev/null | sed '/^$/d' | sed -n '1p')
+				if [ "$efi_fstype" != "vfat" ]; then
+					efi_source=
+				fi
+			fi
+			if [ -z "$efi_source" ]; then
+				efi_source=$(lsblk -nrpo NAME,FSTYPE 2>/dev/null |
+					awk '$2 == "vfat" { print $1 }')
+				efi_source_count=$(printf '%s\n' "$efi_source" | sed '/^$/d' | wc -l)
+				if [ "$efi_source_count" -ne 1 ]; then
+					efi_source=
+				fi
+			fi
+			if [ -n "$efi_source" ] && [ "$efi_source" != "overlay" ]; then
+				case "$efi_source" in
+					"/dev/"*)
+						efi_source=${efi_source##*/}
+						efi_source="/dev/$efi_source"
+						;;
+				esac
+				if [ -z "$boot_disk" ]; then
+					efi_disk=$(lsblk -npo PKNAME "$efi_source" 2>/dev/null | sed '/^$/d' | sed -n '1p')
+					[ -n "$efi_disk" ] && boot_disk=$efi_disk
+				fi
+				if [ -z "$boot_part" ]; then
+					efi_part=$(lsblk -npo PARTN "$efi_source" 2>/dev/null | sed '/^$/d' | sed -n '1p')
+					[ -n "$efi_part" ] && boot_part=$efi_part
+				fi
+			fi
+		fi
 	fi
+	case "$boot_part" in
+		""|*[!0-9]*) echo "error: could not resolve EFI partition number for $esp_mount" >&2; exit 1 ;;
+	esac
+	case "$boot_disk" in
+		/dev/*) ;;
+		*) echo "error: could not resolve EFI disk for $esp_mount" >&2; exit 1 ;;
+	esac
 }
 
 list_boot_entries() {
@@ -177,11 +237,11 @@ list_boot_entries() {
 					loader = substr(rest, 1, end_pos - 1)
 				}
 			} else {
-				legacy_pos = index(line, ")/\\")
+				legacy_pos = index(line, ")/")
 				if (legacy_pos > 0) {
 					rest = substr(line, legacy_pos + 2)
-					split(rest, parts, /[[:space:]]+/)
-					loader = parts[1]
+					sub(/[[:space:]]+$/, "", rest)
+					loader = rest
 				}
 			}
 			print num "|" label "|" loader
@@ -217,18 +277,16 @@ create_entry_if_missing() {
 	while IFS='|' read -r num label loader; do
 		[ -n "$num" ] || continue
 		canon_loader=$(canonical_loader "$loader")
-		if [ "$canon_loader" = "$entry_loader" ]; then
-			if [ "$label" = "$entry_label" ]; then
-				if [ "$exact_match" -eq 1 ]; then
-					delete_boot_entry "$num"
-				else
-					exact_match=1
-					managed_entry_num=$num
-				fi
-			else
+		if [ "$label" = "$entry_label" ]; then
+			if [ "$exact_match" -eq 1 ]; then
 				delete_boot_entry "$num"
+			else
+				exact_match=1
+				managed_entry_num=$num
 			fi
-		elif [ "$label" = "$entry_label" ]; then
+			continue
+		fi
+		if [ "$canon_loader" = "$entry_loader" ]; then
 			delete_boot_entry "$num"
 		fi
 	done <<EOF
@@ -420,6 +478,13 @@ set_entry_priority() {
 		canon_loader=$(canonical_loader "$loader")
 		if [ -z "$priority_num" ] && [ "$label" = "$priority_label" ] && [ "$canon_loader" = "$canon_priority" ]; then
 			priority_num=$num
+		fi
+		if [ -z "$priority_num" ] && [ "$label" = "$priority_label" ] && [ -n "$loader" ]; then
+			loader_name=${loader##*\\}
+			priority_name=${priority_loader##*\\}
+			if [ "$loader_name" = "$priority_name" ]; then
+				priority_num=$num
+			fi
 		fi
 	done <<EOF
 $(list_boot_entries)

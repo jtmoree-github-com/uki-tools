@@ -23,7 +23,7 @@ if [ "$#" -eq 0 ]; then
 BootCurrent: 0006
 BootOrder: 0006,0005,0004
 Boot0004* Kubuntu HD(1,GPT,aaaa,0x800,0x32000)/\EFI\ubuntu\shimx64.efi
-Boot0005* Ubuntu vmlinuz-7.3.0-23-generic HD(1,GPT,aaaa,0x800,0x32000)/\EFI\ubuntu\vmlinuz-7.3.0-23-generic.efi
+Boot0005* Ubuntu vmlinuz-7.3.0-23-generic HD(1,GPT,aaaa,0x800,0x32000)/\EFI\different\vmlinuz-7.3.0-23-generic.efi
 Boot0006* Ubuntu vmlinuz-7.3.0-9-generic HD(1,GPT,aaaa,0x800,0x32000)/\EFI\ubuntu\vmlinuz-7.3.0-9-generic.efi
 OUT
 fi
@@ -46,6 +46,18 @@ output="$(
 
 if ! printf '%s\n' "$output" | grep -Fq 'efibootmgr -o 0005,0006,0004'; then
 	echo "FAIL: sync did not prioritize newest kernel with legacy efibootmgr output format" >&2
+	printf '%s\n' "$output" >&2
+	exit 1
+fi
+
+if printf '%s\n' "$output" | grep -Fq 'efibootmgr --create'; then
+	echo "FAIL: legacy efibootmgr loader parsing prevented exact entry matching" >&2
+	printf '%s\n' "$output" >&2
+	exit 1
+fi
+
+if printf '%s\n' "$output" | grep -Fq 'efibootmgr -b'; then
+	echo "FAIL: sync deleted a matching kernel label during legacy format reconciliation" >&2
 	printf '%s\n' "$output" >&2
 	exit 1
 fi
