@@ -176,6 +176,13 @@ list_boot_entries() {
 				if (end_pos > 0) {
 					loader = substr(rest, 1, end_pos - 1)
 				}
+			} else {
+				legacy_pos = index(line, ")/\\")
+				if (legacy_pos > 0) {
+					rest = substr(line, legacy_pos + 2)
+					split(rest, parts, /[[:space:]]+/)
+					loader = parts[1]
+				}
 			}
 			print num "|" label "|" loader
 		}
@@ -442,6 +449,7 @@ EOF
 		if [ "$boot_order" != "$new_order" ]; then
 			efibootmgr -q -o "$new_order"
 			efi_updated=1
+			efi_state_cache=
 		fi
 	fi
 }
@@ -545,13 +553,11 @@ fi
 all_pairs=$(uki_list_all_pairs || true)
 [ -n "$all_pairs" ] || { echo "error: could not resolve any kernel/initrd pairs" >&2; exit 1; }
 
-default_pair=$(uki_find_latest_pair || true)
-default_kernel=$(printf '%s\n' "$default_pair" | sed -n '1p')
-
 expected_paths=""
 expected_labels=""
 expected_priority_label=""
 expected_priority_loader=""
+priority_candidates=""
 
 while IFS= read -r pair_kernel; do
 	IFS= read -r pair_initrd || break
@@ -569,12 +575,19 @@ while IFS= read -r pair_kernel; do
 $sync_signed_path"
 	expected_labels="$expected_labels
 $sync_label"
-	if [ -z "$expected_priority_label" ] || [ "$pair_kernel" = "$default_kernel" ]; then
-		expected_priority_label=$sync_label
-		expected_priority_loader=$sync_loader
-	fi
+	priority_candidates="$priority_candidates
+$kver|$sync_label|$sync_loader"
 done <<EOF
 $all_pairs
+EOF
+
+while IFS='|' read -r candidate_kver candidate_label candidate_loader; do
+	[ -n "$candidate_kver" ] || continue
+	expected_priority_label=$candidate_label
+	expected_priority_loader=$candidate_loader
+	break
+done <<EOF
+$(printf '%s\n' "$priority_candidates" | sed '/^$/d' | sort -t'|' -k1,1Vr)
 EOF
 
 if [ -n "$expected_priority_label" ] && [ -n "$expected_priority_loader" ]; then
