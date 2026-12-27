@@ -2,24 +2,16 @@
 set -eu
 
 signed_image=${UKI_SIGNED_IMAGE:-}
-distro_token=linux
 distro_name=Linux
 if [ -r /etc/os-release ]; then
 	. /etc/os-release
-	if [ -n "${ID:-}" ]; then
-		distro_token=$ID
-	elif [ -n "${ID_LIKE:-}" ]; then
-		set -- $ID_LIKE
-		[ "$#" -gt 0 ] && distro_token=$1
-	fi
 	[ -n "${NAME:-}" ] && distro_name=$NAME
 fi
-distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
-[ -n "$distro_token" ] || distro_token=linux
 
 boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
+esp_mount=${UKI_ESP_MOUNT:-/boot/efi}
 dry_run=0
 include_shim=0
 managed_entry_num=
@@ -37,7 +29,7 @@ shim_loader_path=${UKI_SHIM_LOADER_PATH:-}
 
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_DISK UKI_BOOT_PART \
-	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
+	UKI_EFI_DIR UKI_ESP_MOUNT UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_SHIM_LOADER_PATH \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
@@ -51,7 +43,7 @@ fi
 
 for var in \
 	UKI_SIGNED_IMAGE UKI_BOOT_LABEL UKI_BOOT_DISK UKI_BOOT_PART \
-	UKI_EFI_DIR UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
+	UKI_EFI_DIR UKI_ESP_MOUNT UKI_BUILD_BIN MOK_KEY_PATH MOK_CERT_PATH UKI_LOCKDOWN_MODE UKI_ALLOW_EMERGENCY_SHELL \
 	UKI_SHIM_LOADER_PATH \
 	UKI_DISTRO_TOKEN UKI_DISTRO_NAME \
 	UKI_KERNEL_CANDIDATES UKI_INITRD_CANDIDATES UKI_KERNEL_GLOBS UKI_KERNEL_PAIR_LIB
@@ -62,19 +54,14 @@ done
 boot_label=${UKI_BOOT_LABEL:-$distro_name}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
+esp_mount=${UKI_ESP_MOUNT:-/boot/efi}
 distro_name=${UKI_DISTRO_NAME:-$distro_name}
-distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
-[ -n "$distro_token" ] || distro_token=linux
 build_bin=${UKI_BUILD_BIN:-/usr/sbin/uki-build.sh}
 default_key=${MOK_KEY_PATH:-/root/secureboot-keys/MOK.key}
 default_cert=${MOK_CERT_PATH:-/root/secureboot-keys/MOK.crt}
 lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 shim_loader_path=${UKI_SHIM_LOADER_PATH:-}
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
-signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
-
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
 if [ -z "$kernel_pair_lib" ]; then
@@ -92,6 +79,26 @@ fi
 [ -r "$kernel_pair_lib" ] || { echo "error: kernel pair resolver not found" >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$kernel_pair_lib"
+
+efi_path_lib=${UKI_EFI_PATH_LIB:-}
+if [ -z "$efi_path_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/efi-path.sh" \
+		"/usr/libexec/uki-tools/efi-path.sh" \
+		"$script_dir/../libexec/uki-tools/efi-path.sh"
+	do
+		if [ -r "$candidate" ]; then
+			efi_path_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$efi_path_lib" ] || { echo "error: EFI path resolver not found" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$efi_path_lib"
+
+efi_dir=$(uki_resolve_efi_dir)
+signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 
 usage() {
 	echo "usage: $0 [options]" >&2
@@ -124,8 +131,8 @@ canonical_loader() {
 loader_for_esp_path() {
 	path=$1
 	case "$path" in
-		/boot/efi/*)
-			printf '%s' "${path#/boot/efi}" | sed 's#/#\\#g'
+		"$esp_mount"/*)
+			printf '%s' "${path#"$esp_mount"}" | sed 's#/#\\#g'
 			;;
 		*)
 			return 1
@@ -144,7 +151,7 @@ build_shim_label() {
 
 ensure_disk_part() {
 	if [ -z "$boot_disk" ] || [ -z "$boot_part" ]; then
-		df_out=$(df --output=source /boot/efi | tail -1)
+		df_out=$(df --output=source "$esp_mount" | tail -1)
 		[ -n "$boot_disk" ] || boot_disk=/dev/$(lsblk -no PKNAME "$df_out")
 		[ -n "$boot_part" ] || boot_part=$(lsblk -no PARTN "$df_out")
 	fi
@@ -226,11 +233,31 @@ EOF
 			efi_updated=1
 			dry_run_log "efibootmgr --create --disk $boot_disk --part $boot_part --label \"$entry_label\" --loader \"$entry_loader\" --unicode"
 		else
-			create_output=$(efibootmgr -c -d "$boot_disk" -p "$boot_part" -L "$entry_label" -l "$entry_loader" -u 2>&1)
+			if ! create_output=$(efibootmgr -c -d "$boot_disk" -p "$boot_part" -L "$entry_label" -l "$entry_loader" -u 2>&1); then
+				echo "error: efibootmgr failed to create EFI entry '$entry_label' ($entry_loader)" >&2
+				[ -n "$create_output" ] && printf '%s\n' "$create_output" >&2
+				return 1
+			fi
 			efi_updated=1
 			efi_state_cache=
 			managed_entry_num=$(printf '%s\n' "$create_output" |
 				awk '/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*/ { num=substr($1,5,4) } END { print num }')
+			if [ -z "$managed_entry_num" ]; then
+				while IFS='|' read -r num existing_label existing_loader; do
+					[ -n "$num" ] || continue
+					canon_existing_loader=$(canonical_loader "$existing_loader")
+					if [ "$existing_label" = "$entry_label" ] && [ "$canon_existing_loader" = "$entry_loader" ]; then
+						managed_entry_num=$num
+						break
+					fi
+				done <<EOF
+$(list_boot_entries)
+EOF
+			fi
+			if [ -z "$managed_entry_num" ]; then
+				echo "error: EFI entry '$entry_label' was not found after efibootmgr --create" >&2
+				return 1
+			fi
 		fi
 	fi
 }
@@ -238,7 +265,7 @@ EOF
 find_shim_loader() {
 	if [ -n "$shim_loader_path" ]; then
 		case "$shim_loader_path" in
-			/boot/efi/*)
+			"$esp_mount"/*)
 				if [ "$dry_run" -eq 1 ] || [ -f "$shim_loader_path" ]; then
 					loader_for_esp_path "$shim_loader_path"
 					return 0
@@ -287,11 +314,31 @@ EOF
 		dry_run_log "efibootmgr --create --disk $boot_disk --part $boot_part --label \"$shim_label\" --loader \"$shim_loader\" --unicode"
 	else
 		echo "Creating EFI shim entry: $shim_label ($shim_loader)"
-		create_output=$(efibootmgr -c -d "$boot_disk" -p "$boot_part" -L "$shim_label" -l "$shim_loader" -u 2>&1)
+		if ! create_output=$(efibootmgr -c -d "$boot_disk" -p "$boot_part" -L "$shim_label" -l "$shim_loader" -u 2>&1); then
+			echo "error: efibootmgr failed to create EFI shim entry '$shim_label' ($shim_loader)" >&2
+			[ -n "$create_output" ] && printf '%s\n' "$create_output" >&2
+			return 1
+		fi
 		efi_updated=1
 		efi_state_cache=
 		shim_entry_num=$(printf '%s\n' "$create_output" |
 			awk '/^Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]\*/ { num=substr($1,5,4) } END { print num }')
+		if [ -z "$shim_entry_num" ]; then
+			while IFS='|' read -r num existing_label existing_loader; do
+				[ -n "$num" ] || continue
+				canon_existing_loader=$(canonical_loader "$existing_loader")
+				if [ "$existing_label" = "$shim_label" ] && [ "$canon_existing_loader" = "$shim_loader" ]; then
+					shim_entry_num=$num
+					break
+				fi
+			done <<EOF
+$(list_boot_entries)
+EOF
+		fi
+		if [ -z "$shim_entry_num" ]; then
+			echo "error: EFI shim entry '$shim_label' was not found after efibootmgr --create" >&2
+			return 1
+		fi
 	fi
 }
 
@@ -498,18 +545,11 @@ fi
 all_pairs=$(uki_list_all_pairs || true)
 [ -n "$all_pairs" ] || { echo "error: could not resolve any kernel/initrd pairs" >&2; exit 1; }
 
-running_kver=$(uname -r 2>/dev/null || true)
-default_pair=""
-if [ -n "$running_kver" ]; then
-	default_pair=$(uki_resolve_pair_for_kver "$running_kver" || true)
-fi
-if [ -z "$default_pair" ]; then
-	default_pair=$(uki_find_latest_pair || true)
-fi
+default_pair=$(uki_find_latest_pair || true)
 default_kernel=$(printf '%s\n' "$default_pair" | sed -n '1p')
 
 expected_paths=""
-expected_loaders=""
+expected_labels=""
 expected_priority_label=""
 expected_priority_loader=""
 
@@ -517,21 +557,21 @@ while IFS= read -r pair_kernel; do
 	IFS= read -r pair_initrd || break
 	kver=$(uki_kernel_to_kver "$pair_kernel" || true)
 	[ -n "$kver" ] || continue
-	signed_path=$(build_sync_target "$pair_kernel" "$pair_initrd" "$kver")
-	loader=$(loader_for_esp_path "$signed_path") || {
-		echo "error: sync image must be under /boot/efi: $signed_path" >&2
+	sync_signed_path=$(build_sync_target "$pair_kernel" "$pair_initrd" "$kver")
+	sync_loader=$(loader_for_esp_path "$sync_signed_path") || {
+		echo "error: sync image must be under $esp_mount: $sync_signed_path" >&2
 		exit 1
 	}
-	loader=$(normalize_loader_path "$loader")
-	label=$(build_mode_label "vmlinuz-$kver")
-	create_entry_if_missing "$label" "$loader"
+	sync_loader=$(normalize_loader_path "$sync_loader")
+	sync_label=$(build_mode_label "vmlinuz-$kver")
+	create_entry_if_missing "$sync_label" "$sync_loader"
 	expected_paths="$expected_paths
-$signed_path"
-	expected_loaders="$expected_loaders
-$(canonical_loader "$loader")"
+$sync_signed_path"
+	expected_labels="$expected_labels
+$sync_label"
 	if [ -z "$expected_priority_label" ] || [ "$pair_kernel" = "$default_kernel" ]; then
-		expected_priority_label=$label
-		expected_priority_loader=$loader
+		expected_priority_label=$sync_label
+		expected_priority_loader=$sync_loader
 	fi
 done <<EOF
 $all_pairs
@@ -551,7 +591,7 @@ if [ "$include_shim" -eq 1 ]; then
 	fi
 fi
 
-canon_expected_loaders=$(printf '%s\n' "$expected_loaders" | sed '/^$/d')
+canon_expected_labels=$(printf '%s\n' "$expected_labels" | sed '/^$/d')
 canon_expected_paths=$(printf '%s\n' "$expected_paths" | sed '/^$/d')
 
 while IFS='|' read -r num label loader; do
@@ -561,8 +601,7 @@ while IFS='|' read -r num label loader; do
 		"$boot_label "*) ;;
 		*) continue ;;
 	esac
-	canon_loader=$(canonical_loader "$loader")
-	if ! printf '%s\n' "$canon_expected_loaders" | grep -Fxq "$canon_loader"; then
+	if ! printf '%s\n' "$canon_expected_labels" | grep -Fxq "$label"; then
 		delete_boot_entry "$num"
 	fi
 done <<EOF

@@ -6,20 +6,11 @@ signed_image_explicit=0
 if [ "${UKI_SIGNED_IMAGE+x}" = x ]; then
 	signed_image_explicit=1
 fi
-distro_token=linux
 distro_name=Linux
 if [ -r /etc/os-release ]; then
 	. /etc/os-release
-	if [ -n "${ID:-}" ]; then
-		distro_token=$ID
-	elif [ -n "${ID_LIKE:-}" ]; then
-		set -- $ID_LIKE
-		[ "$#" -gt 0 ] && distro_token=$1
-	fi
 	[ -n "${NAME:-}" ] && distro_name=$NAME
 fi
-distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
-[ -n "$distro_token" ] || distro_token=linux
 boot_label=${UKI_BOOT_LABEL:-UKI Direct}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
@@ -76,10 +67,7 @@ boot_label=${UKI_BOOT_LABEL:-$distro_name}
 loader_path=${UKI_BOOT_LOADER_PATH:-}
 boot_disk=${UKI_BOOT_DISK:-}
 boot_part=${UKI_BOOT_PART:-}
-distro_token=${UKI_DISTRO_TOKEN:-$distro_token}
 distro_name=${UKI_DISTRO_NAME:-$distro_name}
-distro_token=$(printf '%s' "$distro_token" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g')
-[ -n "$distro_token" ] || distro_token=linux
 source_kver=${UKI_SOURCE_KVER:-}
 source_kernel=${UKI_SOURCE_KERNEL:-}
 source_initrd=${UKI_SOURCE_INITRD:-}
@@ -90,9 +78,6 @@ lockdown_mode=${UKI_LOCKDOWN_MODE:-confidentiality}
 allow_emergency_shell=${UKI_ALLOW_EMERGENCY_SHELL:-0}
 rolling_keep_count=${UKI_ROLLING_KEEP_COUNT:-}
 rolling_marker_mode=${UKI_ROLLING_MARKER_MODE:-counter}
-efi_dir=${UKI_EFI_DIR:-/boot/efi/EFI/$distro_token}
-signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
-
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
 if [ -z "$kernel_pair_lib" ]; then
@@ -110,6 +95,26 @@ fi
 [ -r "$kernel_pair_lib" ] || { echo "error: kernel pair resolver not found" >&2; exit 1; }
 # shellcheck source=/dev/null
 . "$kernel_pair_lib"
+
+efi_path_lib=${UKI_EFI_PATH_LIB:-}
+if [ -z "$efi_path_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/efi-path.sh" \
+		"/usr/libexec/uki-tools/efi-path.sh" \
+		"$script_dir/../libexec/uki-tools/efi-path.sh"
+	do
+		if [ -r "$candidate" ]; then
+			efi_path_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$efi_path_lib" ] || { echo "error: EFI path resolver not found" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$efi_path_lib"
+
+efi_dir=$(uki_resolve_efi_dir)
+signed_image=${UKI_SIGNED_IMAGE:-$efi_dir/linux-signed.efi}
 
 usage() {
 	echo "usage: $0 [options]" >&2

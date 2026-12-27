@@ -31,6 +31,9 @@
 `UKI_EFI_DIR` controls where UKI artifacts are written.
 If unset, the default is distro-aware:
 `/boot/efi/EFI/<distro-id>` from `/etc/os-release` `ID`.
+An existing case-insensitive directory matching `ID` or `ID_LIKE` takes
+precedence, allowing derivatives to reuse the parent distro's EFI vendor
+directory (for example, Kubuntu uses `EFI/ubuntu`).
 
 Default label prefix is distro name from `/etc/os-release` `NAME`, and can be
 overridden with `UKI_BOOT_LABEL` or `--label`.

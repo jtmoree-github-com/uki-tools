@@ -34,6 +34,7 @@ install -m 0755 uki-refresh.sh %{buildroot}%{_sbindir}/uki-refresh.sh
 
 install -d %{buildroot}%{_libexecdir}/uki-tools
 install -m 0644 scripts/lib/kernel-pair.sh %{buildroot}%{_libexecdir}/uki-tools/kernel-pair.sh
+install -m 0644 scripts/lib/efi-path.sh %{buildroot}%{_libexecdir}/uki-tools/efi-path.sh
 
 install -d %{buildroot}%{_sysconfdir}/kernel/postinst.d
 install -m 0755 kernel-postinst-uki %{buildroot}%{_sysconfdir}/kernel/postinst.d/zz-uki-tools
@@ -65,6 +66,7 @@ install -m 0644 bash-completion/mok-manage.sh %{buildroot}%{_datadir}/bash-compl
 %{_sbindir}/mok-manage.sh
 %{_sbindir}/uki-refresh.sh
 %{_libexecdir}/uki-tools/kernel-pair.sh
+%{_libexecdir}/uki-tools/efi-path.sh
 %config(noreplace) %{_sysconfdir}/kernel/postinst.d/zz-uki-tools
 %config(noreplace) %{_sysconfdir}/initramfs/post-update.d/zz-uki-tools
 %config(noreplace) %{_sysconfdir}/default/uki-tools

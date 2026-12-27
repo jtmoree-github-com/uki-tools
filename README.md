@@ -97,7 +97,10 @@ UKI_EFI_DIR=/boot/efi/EFI/custom
 ```
 
 If `UKI_EFI_DIR` is unset, the default is distro-aware:
-`/boot/efi/EFI/<distro-id>` (from `/etc/os-release` `ID`).
+`/boot/efi/EFI/<distro-id>` (from `/etc/os-release` `ID`). If an existing
+case-insensitive directory matches `ID` or a value from `ID_LIKE`, that
+directory is used, so derivatives such as Kubuntu use an existing `ubuntu`
+folder instead of creating a separate one.
 `sync` and `rolling` labels use `<label-prefix> <kernel-source-name>` by default
 and rolling appends a marker selected by `UKI_ROLLING_MARKER_MODE`
 (`counter` default, `timestamp` optional).

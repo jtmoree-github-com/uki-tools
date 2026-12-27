@@ -102,14 +102,21 @@ uki_find_latest_pair() {
 			[ -f "$kernel_candidate" ] || continue
 			kernel_mtime=$(stat -Lc '%Y' -- "$kernel_candidate" 2>/dev/null || true)
 			[ -n "$kernel_mtime" ] || continue
+			kver=$(uki_kernel_to_kver "$kernel_candidate" || true)
+			[ -n "$kver" ] || kver=$(basename "$kernel_candidate")
 			ranked_kernels="${ranked_kernels}${ranked_kernels:+
-}$kernel_mtime|$kernel_candidate"
+}$kernel_mtime|$kver|$kernel_candidate"
 		done
 	done
 
-	for ranked_kernel in $(printf '%s\n' "$ranked_kernels" | sort -t'|' -k1,1nr -k2,2r); do
+	# Package kernel mtimes are often copied from upstream build artifacts, so
+	# they do not reliably represent installation order. Prefer the semantic
+	# kernel version and use mtime only to break otherwise equal versions.
+	for ranked_kernel in $(printf '%s\n' "$ranked_kernels" |
+		sort -t'|' -k2,2Vr -k1,1nr -k3,3r)
+	do
 		kernel_mtime=${ranked_kernel%%|*}
-		kernel_candidate=${ranked_kernel#*|}
+		kernel_candidate=${ranked_kernel##*|}
 		[ -n "$kernel_candidate" ] || continue
 		kver=$(uki_kernel_to_kver "$kernel_candidate" || true)
 		if [ -n "$kver" ]; then

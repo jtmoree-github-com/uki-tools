@@ -24,7 +24,9 @@ MOK_CERT_PATH=/root/secureboot-keys/MOK.crt
 # UKI_REFRESH_ALL_KVERS=0
 # UKI_DISTRO_TOKEN=ubuntu
 # UKI_DISTRO_NAME=Ubuntu
+# If ID/ID_LIKE maps to an existing EFI directory, its on-disk casing is reused.
 # UKI_EFI_DIR=/boot/efi/EFI/<distro-id>
+# UKI_EFI_PATH_LIB=/usr/libexec/uki-tools/efi-path.sh
 # UKI_KERNEL_PAIR_LIB=/usr/libexec/uki-tools/kernel-pair.sh
 # UKI_KERNEL_CANDIDATES="/boot/vmlinuz-__KVER__ /usr/lib/modules/__KVER__/vmlinuz"
 # UKI_INITRD_CANDIDATES="/boot/initrd.img-__KVER__ /boot/initramfs-__KVER__.img"
