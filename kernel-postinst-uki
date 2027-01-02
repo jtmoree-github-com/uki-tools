@@ -1,6 +1,24 @@
 #!/bin/sh
 set -eu
 
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "kernel-postinst-uki: kernel pair resolver not found" >&2; exit 0; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
 version=${1:-}
 image_path=${2:-}
 refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
@@ -10,12 +28,15 @@ refresh_bin=${UKI_REFRESH_BIN:-/usr/sbin/uki-refresh.sh}
 kernel=""
 if [ -n "$image_path" ] && [ -f "$image_path" ]; then
 	kernel="$image_path"
-elif [ -n "$version" ] && [ -f "/boot/vmlinuz-$version" ]; then
-	kernel="/boot/vmlinuz-$version"
+elif [ -n "$version" ]; then
+	kernel=$(uki_resolve_kernel_for_kver "$version" || true)
 fi
 
-if [ -n "$version" ] && [ -f "/boot/initrd.img-$version" ]; then
-	initrd="/boot/initrd.img-$version"
+if [ -n "$version" ]; then
+	initrd=$(uki_resolve_initrd_for_kver "$version" || true)
+fi
+
+if [ -n "${initrd:-}" ]; then
 	"$refresh_bin" "$version" "$kernel" "$initrd"
 else
 	"$refresh_bin" "$version"

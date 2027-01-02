@@ -1,57 +1,79 @@
 #!/bin/sh
 set -eu
 
-mkuki=${MKUKI_BIN:-/usr/sbin/mkuki.sh}
-lock_file=${UKI_LOCK_FILE:-/run/lock/luks-root-smartcard-uki.lock}
-default_key=${MOK_KEY_PATH:-/root/secureboot/keys/MOK.key}
-default_cert=${MOK_CERT_PATH:-/root/secureboot/keys/MOK.crt}
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+kernel_pair_lib=${UKI_KERNEL_PAIR_LIB:-}
+if [ -z "$kernel_pair_lib" ]; then
+	for candidate in \
+		"$script_dir/scripts/lib/kernel-pair.sh" \
+		"/usr/libexec/uki-tools/kernel-pair.sh" \
+		"$script_dir/../libexec/uki-tools/kernel-pair.sh"
+	do
+		if [ -r "$candidate" ]; then
+			kernel_pair_lib=$candidate
+			break
+		fi
+	done
+fi
+[ -r "$kernel_pair_lib" ] || { echo "uki-refresh: kernel pair resolver not found" >&2; exit 1; }
+# shellcheck source=/dev/null
+. "$kernel_pair_lib"
+
+sync_override_set=0
+if [ "${UKI_SYNC_BIN+x}" = x ]; then
+	sync_override_set=1
+	sync_override=$UKI_SYNC_BIN
+fi
+
+rolling_override_set=0
+if [ "${UKI_ROLLING_BIN+x}" = x ]; then
+	rolling_override_set=1
+	rolling_override=$UKI_ROLLING_BIN
+fi
+
+lock_override_set=0
+if [ "${UKI_LOCK_FILE+x}" = x ]; then
+	lock_override_set=1
+	lock_override=$UKI_LOCK_FILE
+fi
+
+config_file=/etc/default/uki-tools
+hooks_enabled=0
+if [ -r "$config_file" ]; then
+	. "$config_file"
+fi
+
+if [ "$sync_override_set" -eq 1 ]; then
+	UKI_SYNC_BIN=$sync_override
+fi
+if [ "$rolling_override_set" -eq 1 ]; then
+	UKI_ROLLING_BIN=$rolling_override
+fi
+if [ "$lock_override_set" -eq 1 ]; then
+	UKI_LOCK_FILE=$lock_override
+fi
+
+ukisync=${UKI_SYNC_BIN:-/usr/sbin/uki-sync.sh}
+ukirolling=${UKI_ROLLING_BIN:-/usr/sbin/uki-rolling.sh}
+install_model=${UKI_INSTALL_MODEL:-sync}
+lock_file=${UKI_LOCK_FILE:-/run/lock/uki-tools.lock}
 
 kver=${1:-}
 kernel=${2:-}
 initrd=${3:-}
+refresh_all_kvers=${UKI_REFRESH_ALL_KVERS:-0}
 
-find_latest_pair() {
-	for k in $(ls -1vr /boot/vmlinuz-* 2>/dev/null || true); do
-		[ -e "$k" ] || continue
-		ver=${k#/boot/vmlinuz-}
-		i=/boot/initrd.img-$ver
-		if [ -f "$i" ]; then
-			printf '%s\n%s\n' "$k" "$i"
-			return 0
-		fi
-	done
-	return 1
-}
+if [ "${UKI_AUTO:-0}" = "1" ]; then
+	hooks_enabled=1
+fi
 
-resolve_pair() {
-	if [ -n "$kernel" ] && [ -n "$initrd" ]; then
-		return 0
-	fi
+if [ "$hooks_enabled" -ne 1 ]; then
+	echo "uki-refresh: UKI_AUTO is not 1 in $config_file, skipping" >&2
+	exit 0
+fi
 
-	if [ -n "$kver" ]; then
-		k_guess=/boot/vmlinuz-$kver
-		i_guess=/boot/initrd.img-$kver
-		if [ -f "$k_guess" ] && [ -f "$i_guess" ]; then
-			kernel="$k_guess"
-			initrd="$i_guess"
-			return 0
-		fi
-	fi
-
-	pair="$(find_latest_pair || true)"
-	[ -n "$pair" ] || return 1
-	kernel=$(printf '%s\n' "$pair" | sed -n '1p')
-	initrd=$(printf '%s\n' "$pair" | sed -n '2p')
-}
-
-[ -x "$mkuki" ] || { echo "uki-refresh: mkuki script not found: $mkuki" >&2; exit 0; }
-[ -f "$default_key" ] || { echo "uki-refresh: signing key missing: $default_key" >&2; exit 0; }
-[ -f "$default_cert" ] || { echo "uki-refresh: signing cert missing: $default_cert" >&2; exit 0; }
-
-resolve_pair || { echo "uki-refresh: could not resolve kernel/initrd pair" >&2; exit 0; }
-
-[ -f "$kernel" ] || { echo "uki-refresh: kernel missing: $kernel" >&2; exit 0; }
-[ -f "$initrd" ] || { echo "uki-refresh: initrd missing: $initrd" >&2; exit 0; }
+[ -x "$ukisync" ] || { echo "uki-refresh: UKI sync script not found: $ukisync" >&2; exit 0; }
+[ -x "$ukirolling" ] || { echo "uki-refresh: UKI rolling script not found: $ukirolling" >&2; exit 0; }
 
 mkdir -p "$(dirname "$lock_file")"
 exec 9>"$lock_file"
@@ -60,4 +82,56 @@ if ! flock -n 9; then
 	exit 0
 fi
 
-"$mkuki" "$kernel" "$initrd" "$default_key" "$default_cert"
+case "$install_model" in
+	sync|rolling)
+		;;
+	*)
+		echo "uki-refresh: invalid UKI_INSTALL_MODEL=$install_model (expected sync or rolling)" >&2
+		exit 1
+		;;
+esac
+
+if [ "$install_model" = "sync" ]; then
+	"$ukisync"
+	exit 0
+fi
+
+if [ "$refresh_all_kvers" != "1" ]; then
+	default_kver=$(uname -r 2>/dev/null || true)
+	default_kernel=""
+	default_initrd=""
+	if [ -n "$default_kver" ]; then
+		default_pair=$(uki_resolve_pair_for_kver "$default_kver" || true)
+		default_kernel=$(printf '%s\n' "$default_pair" | sed -n '1p')
+		default_initrd=$(printf '%s\n' "$default_pair" | sed -n '2p')
+	fi
+
+	case "$kver" in
+		'')
+			;;
+		all)
+			echo "uki-refresh: skipping aggregate kver=all hook invocation (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+			exit 0
+			;;
+		*)
+			target_pair=$(uki_resolve_pair_for_kver "$kver" || true)
+			target_kernel=$(printf '%s\n' "$target_pair" | sed -n '1p')
+			target_initrd=$(printf '%s\n' "$target_pair" | sed -n '2p')
+			if [ -n "$default_kernel" ] && [ -n "$target_kernel" ] && [ "$target_kernel" != "$default_kernel" ]; then
+				echo "uki-refresh: skipping non-default kernel $kver (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+				exit 0
+			fi
+			if [ -n "$default_initrd" ] && [ -n "$target_initrd" ] && [ "$target_initrd" != "$default_initrd" ]; then
+				echo "uki-refresh: skipping non-default initrd $kver (set UKI_REFRESH_ALL_KVERS=1 to process all versions)" >&2
+				exit 0
+			fi
+			;;
+	esac
+fi
+
+set -- "$ukirolling"
+[ -n "$kver" ] && set -- "$@" --kver "$kver"
+[ -n "$kernel" ] && set -- "$@" --kernel "$kernel"
+[ -n "$initrd" ] && set -- "$@" --initrd "$initrd"
+
+"$@"

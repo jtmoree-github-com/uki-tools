@@ -12,6 +12,9 @@ debian/files
 *.dsc
 *.tar.xz
 *.tar.gz
+*.rpm
+*.src.rpm
+.rpmbuild/
 
 # Common editor/temporary files
 *~

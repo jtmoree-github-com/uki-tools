@@ -20,9 +20,42 @@ set -eu
 # - The private key remains on disk and is intended for local UKI signing.
 # - Enrollment is completed interactively at next boot in MokManager.
 
-default_key_dir=/root/secureboot/keys
-default_key=/root/secureboot/keys/MOK.key
-default_der_cert=/root/secureboot/keys/MOK.crt
+key_override_set=0
+if [ "${MOK_KEY_PATH+x}" = x ]; then
+	key_override_set=1
+	key_override=$MOK_KEY_PATH
+fi
+
+cert_override_set=0
+if [ "${MOK_CERT_PATH+x}" = x ]; then
+	cert_override_set=1
+	cert_override=$MOK_CERT_PATH
+fi
+
+key_dir_override_set=0
+if [ "${MOK_KEY_DIR+x}" = x ]; then
+	key_dir_override_set=1
+	key_dir_override=$MOK_KEY_DIR
+fi
+
+if [ -r /etc/default/uki-tools ]; then
+	. /etc/default/uki-tools
+fi
+
+if [ "$key_override_set" -eq 1 ]; then
+	MOK_KEY_PATH=$key_override
+fi
+if [ "$cert_override_set" -eq 1 ]; then
+	MOK_CERT_PATH=$cert_override
+fi
+if [ "$key_dir_override_set" -eq 1 ]; then
+	MOK_KEY_DIR=$key_dir_override
+fi
+
+default_key=/root/secureboot-keys/MOK.key
+default_key=${MOK_KEY_PATH:-$default_key}
+default_key_dir=${MOK_KEY_DIR:-$(dirname "$default_key")}
+default_der_cert=${MOK_CERT_PATH:-$default_key_dir/MOK.crt}
 
 cmd=${1:-}
 

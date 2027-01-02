@@ -8,8 +8,18 @@ cd "$PROJECT_ROOT"
 
 BUMP_MODE="${1:-}"
 
+normalize_debian_staging_permissions() {
+	local path
+	for path in debian/uki-tools debian/tmp; do
+		if [ -e "$path" ]; then
+			chmod -R u+rwX "$path"
+		fi
+	done
+}
+
 clean_build_artifacts() {
 	echo "Cleaning generated Debian build artifacts"
+	normalize_debian_staging_permissions
 	rm -rf debian/.debhelper
 	rm -rf debian/uki-tools
 	rm -f debian/debhelper-build-stamp
@@ -51,6 +61,8 @@ if [ -z "$BUMP_MODE" ]; then
 	cur="$(head -1 debian/changelog | sed -n 's/.*(\([^)]*\)).*/\1/p')"
 	echo "Version unchanged: $cur"
 fi
+
+normalize_debian_staging_permissions
 
 echo "[1/2] Building package"
 dpkg-buildpackage -us -uc -b
